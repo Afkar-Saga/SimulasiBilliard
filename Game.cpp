@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include <string>
+#include <iostream>
 
 namespace {
 	const sf::Color Background(255, 255, 255);
@@ -15,9 +16,32 @@ namespace {
 	}
 }
 
-Game::Game() : window(sf::VideoMode(1280, 720), "SimulasiBilliard"), currentState(AppState::MainMenu), fontLoaded(loadSystemFont(font)) {
+Game::Game() : window(sf::VideoMode(1280, 720), "SimulasiBilliard"), currentState(AppState::MainMenu), fontLoaded(loadSystemFont(font)), table(nullptr), physicsEngine(nullptr) {
 	window.setVerticalSyncEnabled(true);
 	setupMenuText();
+	initGameObjects();
+}
+
+Game::~Game() {
+	delete table;
+	delete physicsEngine;
+}
+
+void Game::initGameObjects() {
+	table = new Table(sf::Vector2f(640.0f, 360.0f), sf::Vector2f(1040.0f, 500.0f));
+
+	table->addPocket(Pocket(sf::Vector2f(120.f, 110.f), 30.f));
+	table->addPocket(Pocket(sf::Vector2f(640.f, 110.f), 30.f));
+	table->addPocket(Pocket(sf::Vector2f(1160.f, 110.f), 30.f));
+	table->addPocket(Pocket(sf::Vector2f(120.f, 610.f), 30.f));
+	table->addPocket(Pocket(sf::Vector2f(640.f, 610.f), 30.f));
+	table->addPocket(Pocket(sf::Vector2f(1160.f, 610.f), 30.f));
+
+	balls.clear();
+	balls.push_back(Ball(sf::Vector2f(300.f, 360.f), 15.f, BallType::Cue));
+	balls.push_back(Ball(sf::Vector2f(800.f, 360.f), 15.f, BallType::Solid));
+
+	physicsEngine = new PhysicsEngine(0.98f, 0.8f); //test gesekan = 0.98, pantulan = 0.8
 }
 
 void Game::run() {
@@ -113,6 +137,9 @@ void Game::processEvents() {
 			if (currentState == AppState::MainMenu) {
 				if (contains(startText.getGlobalBounds(), mousePosition)) {
 					currentState = AppState::Playing;
+					if (!balls.empty()) {
+						balls[0].applyImpulse(sf::Vector2f(600.f, 15.f));
+					}
 				}
 				else if (contains(instructionsText.getGlobalBounds(), mousePosition)) {
 					currentState = AppState::Instructions;
@@ -130,7 +157,21 @@ void Game::processEvents() {
 }
 
 void Game::update(float deltaTime) {
-	(void)deltaTime;
+	if (currentState == AppState::Playing && table && physicsEngine) {
+		physicsEngine->update(balls, *table, deltaTime);
+
+		for (auto& ball : balls) {
+			if (!ball.getIsActive()) {
+				continue;
+			}
+			for (const auto& pocket : table->getPockets()) {
+				if (pocket.contains(ball)) {
+					const_cast<Pocket&>(pocket).capture(ball);
+					std::cout << "Bola masuk pocket\n";
+				}
+			}
+		}
+	}
 }
 
 void Game::drawMenu() {
@@ -151,14 +192,12 @@ void Game::drawMenu() {
 }
 
 void Game::drawGameScene() {
-	// Meja placeholder.
-	sf::RectangleShape table(sf::Vector2f(1040.0f, 500.0f));
-	table.setOrigin(table.getSize().x / 2.0f, table.getSize().y / 2.0f);
-	table.setPosition(640.0f, 360.0f);
-	table.setFillColor(sf::Color(25, 112, 67));
-	table.setOutlineThickness(18.0f);
-	table.setOutlineColor(sf::Color(92, 53, 30));
-	window.draw(table);
+	if (table) {
+		table->draw(window);
+	}
+	for (auto& ball : balls) {
+		ball.draw(window);
+	}
 }
 
 void Game::drawInstructions() {
