@@ -1,0 +1,90 @@
+#include "PhysicsEngine.hpp"
+#include <cmath>
+#include <algorithm>
+
+PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep) {}
+
+void PhysicsEngine::applyFriction(Ball& ball, float dt) {
+    sf::Vector2f vel = ball.getVelocity();
+    float speed = sqrt(vel.x * vel.x + vel.y * vel.y);
+
+    if (speed > 0.1f) {
+        sf::Vector2f frictionForce = -friction * vel / speed;
+        ball.setVelocity(vel + frictionForce * dt);
+    }
+    else {
+        ball.stop();
+    }
+}
+
+void PhysicsEngine::resolveWallCollision(Ball& ball, const Table& table) {
+    sf::FloatRect playArea = table.getPlayArea();
+    sf::Vector2f pos = ball.getPosition();
+    sf::Vector2f vel = ball.getVelocity();
+
+    float r = ball.getRadius();
+
+    if (pos.x - r < playArea.left) {
+        pos.x = playArea.left + r;
+        vel.x = abs(vel.x) * restitution;
+    }
+    else if (pos.x + r > playArea.left + playArea.width) {
+        pos.x = playArea.left + playArea.width - r;
+        vel.x = -abs(vel.x) * restitution;
+    }
+
+    if (pos.y - r < playArea.top) {
+        pos.y = playArea.top + r;
+        vel.y = abs(vel.y) * restitution;
+    }
+    else if (pos.y + r > playArea.top + playArea.height) {
+        pos.y = playArea.top + playArea.height - r;
+        vel.y = -abs(vel.y) * restitution;
+    }
+
+    ball.setPosition(pos);
+    ball.setVelocity(vel);
+}
+
+void PhysicsEngine::resolveBallCollision(Ball& a, Ball& b) {
+    sf::Vector2f delta = a.getPosition() - b.getPosition();
+    float distance = sqrt(delta.x * delta.x + delta.y * delta.y);
+    float minDistance = a.getRadius() + b.getRadius();
+
+    if (distance < minDistance && distance > 0.f) {
+        float overlap = minDistance - distance;
+        sf::Vector2f normal = delta / distance;
+        a.setPosition(a.getPosition() + normal * (overlap / 0.5f));
+        b.setPosition(b.getPosition() - normal * (overlap / 0.5f));
+
+        sf::Vector2f relativeVelocity = a.getVelocity() - b.getVelocity();
+        float velocityAlongNormal = relativeVelocity.x * normal.x + relativeVelocity.y * normal.y;
+
+        if (velocityAlongNormal > 0) {
+            return;
+        }
+
+        float impulse = -(1 + restitution) * velocityAlongNormal;
+        impulse /= 2.f;
+        sf::Vector2f impulseVector = impulse * normal;
+        a.setVelocity(a.getVelocity() + impulseVector);
+        b.setVelocity(b.getVelocity() - impulseVector);
+    }
+}
+
+void PhysicsEngine::update(std::vector<Ball>& balls, const Table& table, float dt) {
+    for (size_t i = 0; i < balls.size(); i++) {
+        if (!balls[i].getIsActive()) {
+            continue;
+        }
+        applyFriction(balls[i], dt);
+        balls[i].update(dt);
+        resolveWallCollision(balls[i], table);
+
+        for (size_t j = i + 1; j < balls.size(); j++) {
+            if (balls[j].getIsActive()) {
+                resolveBallCollision(balls[i], balls[j]);
+            }
+        }
+    }
+}
