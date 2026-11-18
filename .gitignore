@@ -1,0 +1,22 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+
+# Build output
+Debug/
+Release/
+x64/
+x86/
+out/
+
+# Temporary files
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.log
