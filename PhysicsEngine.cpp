@@ -23,23 +23,22 @@ void PhysicsEngine::resolveWallCollision(Ball& ball, const Table& table) {
     sf::Vector2f vel = ball.getVelocity();
 
     float r = ball.getRadius();
-    float margin = 12.f;
 
-    if (pos.x - r < playArea.left - margin) {
-        pos.x = playArea.left + r;
+    if (pos.x <= playArea.left) {
+        pos.x = playArea.left;
         vel.x = abs(vel.x) * restitution;
     }
-    else if (pos.x + r > playArea.left + playArea.width + margin) {
-        pos.x = playArea.left + playArea.width - r;
+    else if (pos.x >= playArea.left + playArea.width) {
+        pos.x = playArea.left + playArea.width;
         vel.x = -abs(vel.x) * restitution;
     }
 
-    if (pos.y - r < playArea.top - margin) {
-        pos.y = playArea.top + r;
+    if (pos.y <= playArea.top) {
+        pos.y = playArea.top;
         vel.y = abs(vel.y) * restitution;
     }
-    else if (pos.y + r > playArea.top + playArea.height + margin) {
-        pos.y = playArea.top + playArea.height - r;
+    else if (pos.y >= playArea.top + playArea.height) {
+        pos.y = playArea.top + playArea.height;
         vel.y = -abs(vel.y) * restitution;
     }
 
