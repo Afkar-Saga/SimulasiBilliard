@@ -1,9 +1,24 @@
 #include "Game.hpp"
+#include <cmath>
 #include <string>
 
 namespace {
 	const sf::Color Background(255, 255, 255);
 	const sf::Color TextColor(15, 15, 15);
+
+	const sf::Vector2f TableCenter(640.0f, 360.0f);
+	const sf::Vector2f TableSize(1040.0f, 500.0f);
+	const float PocketRadius = 22.0f;
+
+	const float BallRadius = 12.0f;
+	const float CueBallStartRatio = 0.75f; 
+
+	const float Friction = 220.0f;        
+	const float Restitution = 0.85f;     
+	const float PhysicsStep = 1.0f / 240.0f; 
+
+	const float PowerBarWidth = 400.0f;
+	const float PowerBarHeight = 18.0f;
 
 	bool loadSystemFont(sf::Font& font) {
 		return font.loadFromFile("C:/Windows/Fonts/arial.ttf") ||
@@ -15,9 +30,17 @@ namespace {
 	}
 }
 
-Game::Game() : window(sf::VideoMode(1280, 720), "SimulasiBilliard"), currentState(AppState::MainMenu), fontLoaded(loadSystemFont(font)) {
+Game::Game()
+	: window(sf::VideoMode(1280, 720), "SimulasiBilliard"),
+	currentState(AppState::MainMenu),
+	fontLoaded(loadSystemFont(font)),
+	table(TableCenter, TableSize),
+	physics(Friction, Restitution),
+	inputHandler(cueController) {
 	window.setVerticalSyncEnabled(true);
+	window.setKeyRepeatEnabled(false);
 	setupMenuText();
+	setupTable();
 }
 
 void Game::run() {
@@ -83,6 +106,49 @@ void Game::setupMenuText() {
 	centerText(backText, 640.0f, 540.0f);
 }
 
+void Game::setupTable() {
+	const sf::FloatRect area = table.getPlayArea();
+	const float left = area.left;
+	const float right = area.left + area.width;
+	const float top = area.top;
+	const float bottom = area.top + area.height;
+	const float midX = area.left + area.width / 2.0f;
+
+	table.addPocket(Pocket(sf::Vector2f(left, top), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(right, top), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(left, bottom), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(right, bottom), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(midX, top), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(midX, bottom), PocketRadius));
+}
+
+void Game::startGame() {
+	const sf::FloatRect area = table.getPlayArea();
+
+	balls.clear();
+	balls.push_back(Ball(
+		sf::Vector2f(area.left + area.width * CueBallStartRatio, area.top + area.height / 2.0f),
+		BallRadius,
+		BallType::Cue));
+
+	cueController.reset();
+	currentState = AppState::Playing;
+}
+
+bool Game::anyBallMoving() const {
+	for (std::size_t i = 0; i < balls.size(); ++i) {
+		if (!balls[i].getIsActive()) {
+			continue;
+		}
+
+		const sf::Vector2f velocity = balls[i].getVelocity();
+		if (velocity.x != 0.0f || velocity.y != 0.0f) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void Game::centerText(sf::Text& text, float centerX, float topY) {
 	const sf::FloatRect bounds = text.getLocalBounds();
 	text.setOrigin(bounds.left + bounds.width / 2.0f, bounds.top);
@@ -92,6 +158,8 @@ void Game::centerText(sf::Text& text, float centerX, float topY) {
 void Game::processEvents() {
 	sf::Event event;
 	while (window.pollEvent(event)) {
+		const bool wasPlaying = (currentState == AppState::Playing);
+
 		if (event.type == sf::Event::Closed) {
 			window.close();
 		}
@@ -112,7 +180,7 @@ void Game::processEvents() {
 
 			if (currentState == AppState::MainMenu) {
 				if (contains(startText.getGlobalBounds(), mousePosition)) {
-					currentState = AppState::Playing;
+					startGame();
 				}
 				else if (contains(instructionsText.getGlobalBounds(), mousePosition)) {
 					currentState = AppState::Instructions;
@@ -126,11 +194,31 @@ void Game::processEvents() {
 				currentState = AppState::MainMenu;
 			}
 		}
+
+		if (wasPlaying && currentState == AppState::Playing && !balls.empty()) {
+			const bool canShoot = balls[0].getIsActive() && !anyBallMoving();
+			inputHandler.handleCueEvent(event, window, balls[0], canShoot);
+		}
 	}
 }
 
 void Game::update(float deltaTime) {
-	(void)deltaTime;
+	if (currentState != AppState::Playing || balls.empty()) {
+		return;
+	}
+
+	const int steps = static_cast<int>(std::ceil(deltaTime / PhysicsStep));
+	if (steps > 0) {
+		const float step = deltaTime / static_cast<float>(steps);
+		for (int i = 0; i < steps; ++i) {
+			physics.update(balls, table, step);
+		}
+	}
+
+	if (!anyBallMoving()) {
+		inputHandler.updateKeyboardAim(deltaTime, window);
+		cueController.update(deltaTime);
+	}
 }
 
 void Game::drawMenu() {
@@ -151,14 +239,57 @@ void Game::drawMenu() {
 }
 
 void Game::drawGameScene() {
-	// Meja placeholder.
-	sf::RectangleShape table(sf::Vector2f(1040.0f, 500.0f));
-	table.setOrigin(table.getSize().x / 2.0f, table.getSize().y / 2.0f);
-	table.setPosition(640.0f, 360.0f);
-	table.setFillColor(sf::Color(25, 112, 67));
-	table.setOutlineThickness(18.0f);
-	table.setOutlineColor(sf::Color(92, 53, 30));
-	window.draw(table);
+	table.draw(window);
+
+	for (std::size_t i = 0; i < balls.size(); ++i) {
+		balls[i].draw(window);
+	}
+
+	if (!balls.empty() && balls[0].getIsActive() && !anyBallMoving()) {
+		cueController.draw(window, balls[0]);
+	}
+
+	drawPowerBar();
+}
+
+void Game::drawPowerBar() {
+	const float power = cueController.getPower();
+	const float barX = 640.0f - PowerBarWidth / 2.0f;
+	const float barY = 664.0f;
+
+	sf::RectangleShape back(sf::Vector2f(PowerBarWidth, PowerBarHeight));
+	back.setPosition(barX, barY);
+	back.setFillColor(sf::Color(230, 230, 230));
+	back.setOutlineThickness(2.0f);
+	back.setOutlineColor(sf::Color(60, 60, 60));
+	window.draw(back);
+
+	if (power > 0.0f) {
+		sf::RectangleShape fill(sf::Vector2f(PowerBarWidth * power, PowerBarHeight));
+		fill.setPosition(barX, barY);
+		fill.setFillColor(sf::Color(
+			static_cast<sf::Uint8>(60.0f + 195.0f * power),
+			static_cast<sf::Uint8>(190.0f - 130.0f * power),
+			60));
+		window.draw(fill);
+	}
+
+	if (!fontLoaded) {
+		return;
+	}
+
+	sf::Text label;
+	label.setFont(font);
+	if (anyBallMoving()) {
+		label.setString("...");
+	}
+	else {
+		label.setString("Kekuatan: " + std::to_string(static_cast<int>(power * 100.0f + 0.5f)) + "%");
+	}
+	label.setCharacterSize(20);
+	label.setFillColor(TextColor);
+	centerText(label, 640.0f, 634.0f);
+	window.draw(label);
 }
 
 void Game::drawInstructions() {
@@ -166,18 +297,26 @@ void Game::drawInstructions() {
 		return;
 	}
 
-	sf::Text message;
-	message.setFont(font);
-	message.setString("Meja billiard akan ditampilkan di layar permainan.");
-	message.setCharacterSize(26);
-	message.setFillColor(TextColor);
-	centerText(message, 640.0f, 300.0f);
+	sf::Text aimHint;
+	aimHint.setFont(font);
+	aimHint.setString("Bidik: gerakkan mouse, atau tekan A/D atau panah kiri/kanan (tahan Shift = lebih halus)");
+	aimHint.setCharacterSize(26);
+	aimHint.setFillColor(TextColor);
+	centerText(aimHint, 640.0f, 280.0f);
+
+	sf::Text shotHint;
+	shotHint.setFont(font);
+	shotHint.setString("Pukul: tahan Spasi atau klik kiri untuk mengisi kekuatan, lepas untuk memukul. Klik kanan = batal");
+	shotHint.setCharacterSize(26);
+	shotHint.setFillColor(TextColor);
+	centerText(shotHint, 640.0f, 340.0f);
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 	backText.setFillColor(contains(backText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
 
 	window.draw(helpTitleText);
-	window.draw(message);
+	window.draw(aimHint);
+	window.draw(shotHint);
 	window.draw(backText);
 }
 

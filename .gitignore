@@ -5,6 +5,9 @@
 *.VC.db
 *.VC.VC.opendb
 
+# Visual Studio Code
+.vscode/
+
 # Build output
 Debug/
 Release/

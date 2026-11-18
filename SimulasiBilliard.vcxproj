@@ -125,11 +125,23 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Ball.cpp" />
+    <ClCompile Include="CueController.cpp" />
     <ClCompile Include="Game.cpp" />
+    <ClCompile Include="InputHandler.cpp" />
+    <ClCompile Include="Pocket.cpp" />
+    <ClCompile Include="PhysicsEngine.cpp" />
+    <ClCompile Include="Table.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Ball.hpp" />
+    <ClInclude Include="CueController.hpp" />
     <ClInclude Include="Game.hpp" />
+    <ClInclude Include="InputHandler.hpp" />
+    <ClInclude Include="PhysicsEngine.hpp" />
+    <ClInclude Include="Pocket.hpp" />
+    <ClInclude Include="Table.hpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".gitignore" />
