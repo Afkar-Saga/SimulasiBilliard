@@ -18,6 +18,7 @@ public:
     bool contains(sf::Vector2f position) const;
     Pocket* getPocketAt(sf::Vector2f position);
     sf::FloatRect getPlayArea() const;
+	const std::vector<Pocket>& getPockets() const;
 };
 
 #endif
