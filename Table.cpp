@@ -13,8 +13,7 @@ Table::Table(sf::Vector2f centerPosition, sf::Vector2f size) {
     float top = centerPosition.y - size.y / 2.0f;
     bounds = sf::FloatRect(left, top, size.x, size.y);
 
-    float outline = 18.0f;
-    playArea = sf::FloatRect(left + outline, top + outline, size.x - 2 * outline, size.y - 2 * outline);
+    playArea = bounds;
 }
 
 void Table::addPocket(const Pocket& pocket) {
@@ -46,4 +45,8 @@ Pocket* Table::getPocketAt(sf::Vector2f position) {
 
 sf::FloatRect Table::getPlayArea() const {
     return playArea;
+}
+
+const std::vector<Pocket>& Table::getPockets() const {
+	return pockets;
 }

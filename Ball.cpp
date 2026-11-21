@@ -1,6 +1,6 @@
 #include "Ball.hpp"
 
-Ball::Ball(sf::Vector2f startPosition, float r, BallType t) : position(startPosition), radius(r), type(t), isActive(true) {
+Ball::Ball(sf::Vector2f startPos, float r, BallType t) : startPosition(startPos), position(startPos), radius(r), type(t), isActive(true) {
     shape.setRadius(radius);
     shape.setOrigin(radius, radius);
     shape.setPosition(position);
@@ -33,6 +33,18 @@ void Ball::setPocketed() {
     stop();
 }
 
+void Ball::respawn() {
+	isActive = true;
+	stop();
+	position = startPosition;
+}
+
+void Ball::respawnAt(sf::Vector2f pos) {
+	isActive = true;
+	stop();
+	position = pos;
+}
+
 sf::Vector2f Ball::getPosition() const {
     return position;
 }
@@ -56,6 +68,10 @@ float Ball::getRadius() const {
 
 bool Ball::getIsActive() const {
     return isActive;
+}
+
+bool Ball::isPocketed() const {
+	return !isActive;
 }
 
 BallType Ball::getType() const {
