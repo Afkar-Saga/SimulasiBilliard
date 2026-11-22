@@ -79,3 +79,17 @@ void InputHandler::updateKeyboardAim(float dt, const sf::RenderWindow& window) {
 
     cueController.rotateAim(turn * speed * dt);
 }
+
+PlacementInput InputHandler::handlePlacementEvent(const sf::Event& event, const sf::RenderWindow& window, sf::Vector2f& position) {
+    if (event.type == sf::Event::MouseMoved) {
+        position = window.mapPixelToCoords(sf::Vector2i(event.mouseMove.x, event.mouseMove.y));
+        return PlacementInput::Move;
+    }
+
+    if (event.type == sf::Event::MouseButtonPressed && event.mouseButton.button == sf::Mouse::Left) {
+        position = window.mapPixelToCoords(sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
+        return PlacementInput::Confirm;
+    }
+
+    return PlacementInput::None;
+}
