@@ -4,6 +4,7 @@
 #include <vector>
 #include "Ball.hpp"
 #include "Table.hpp"
+#include "Cushion.hpp"
 
 class PhysicsEngine {
 private:
@@ -18,6 +19,7 @@ public:
     void resolveWallCollision(Ball& ball, const Table& table);
     void resolveBallCollision(Ball& a, Ball& b);
 	void resolvePocketCollision(Ball& ball, const Table& table);
+    void resolveCushionCollision(Ball& ball, const Table& table);
 	bool areBallsStopped(const std::vector<Ball>& balls) const;
     bool IsCuePocketed() const;
 	void resetCuePocketed();

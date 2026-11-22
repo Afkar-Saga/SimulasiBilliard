@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "Cushion.hpp"
 #include <cmath>
 #include <string>
 
@@ -120,6 +121,43 @@ void Game::setupTable() {
 	table.addPocket(Pocket(sf::Vector2f(right, bottom), PocketRadius));
 	table.addPocket(Pocket(sf::Vector2f(midX, top), PocketRadius));
 	table.addPocket(Pocket(sf::Vector2f(midX, bottom), PocketRadius));
+
+	const float t = 14.0f;
+	const float bevel = 10.0f;
+	const float cornerGap = PocketRadius * 1.2f;
+	const float middleGap = PocketRadius * 1.1f;
+
+	table.addCushion(Cushion({
+		sf::Vector2f(left + cornerGap, top), 
+		sf::Vector2f(midX - middleGap, top), 
+		sf::Vector2f(midX - middleGap - bevel * 0.6f, top + t), 
+		sf::Vector2f(left + cornerGap + bevel, top + t)}, Restitution));
+	table.addCushion(Cushion({
+		sf::Vector2f(midX + middleGap, top), 
+		sf::Vector2f(right - cornerGap, top),
+		sf::Vector2f(right - cornerGap - bevel, top + t), 
+		sf::Vector2f(midX + middleGap + bevel * 0.6f, top + t)}, Restitution));
+	table.addCushion(Cushion({
+		sf::Vector2f(left + cornerGap + bevel, bottom - t), 
+		sf::Vector2f(midX - middleGap - bevel * 0.6f, bottom - t),
+		sf::Vector2f(midX - middleGap, bottom), 
+		sf::Vector2f(left + cornerGap, bottom)}, Restitution));
+	table.addCushion(Cushion({
+		sf::Vector2f(midX + middleGap + bevel * 0.6f, bottom - t), 
+		sf::Vector2f(right - cornerGap - bevel, bottom - t),
+		sf::Vector2f(right - cornerGap, bottom), 
+		sf::Vector2f(midX + middleGap, bottom)}, Restitution));
+	table.addCushion(Cushion({
+		sf::Vector2f(left, top + cornerGap), 
+		sf::Vector2f(left + t, top + cornerGap + bevel),
+		sf::Vector2f(left + t, bottom - cornerGap - bevel), 
+		sf::Vector2f(left, bottom - cornerGap)}, Restitution));
+	table.addCushion(Cushion({
+		sf::Vector2f(right - t, top + cornerGap + bevel), 
+		sf::Vector2f(right, top + cornerGap),
+		sf::Vector2f(right, bottom - cornerGap), 
+		sf::Vector2f(right - t, bottom - cornerGap - bevel)}, Restitution));
+
 }
 
 void Game::startGame() {
