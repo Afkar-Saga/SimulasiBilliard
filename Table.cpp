@@ -20,8 +20,15 @@ void Table::addPocket(const Pocket& pocket) {
     pockets.push_back(pocket);
 }
 
+void Table::addCushion(const Cushion& cushion) {
+    cushions.push_back(cushion);
+}
+
 void Table::draw(sf::RenderWindow& window) {
     window.draw(tableShape);
+    for (auto& cushion : cushions) {
+        cushion.draw(window);
+    }
     for (auto& pocket : pockets) {
         pocket.draw(window);
     }
@@ -49,4 +56,8 @@ sf::FloatRect Table::getPlayArea() const {
 
 const std::vector<Pocket>& Table::getPockets() const {
 	return pockets;
+}
+
+const std::vector<Cushion>& Table::getCushions() const{
+    return cushions;
 }

@@ -83,6 +83,16 @@ void PhysicsEngine::resolvePocketCollision(Ball& ball, const Table& table) {
 	}
 }
 
+void PhysicsEngine::resolveCushionCollision(Ball& ball, const Table& table) {
+    if (!ball.getIsActive()) {
+        return;
+    }
+    const auto& cushions = table.getCushions();
+    for (const auto& cushion : cushions) {
+        cushion.resolveCollision(ball);
+    }
+}
+
 bool PhysicsEngine::areBallsStopped(const std::vector<Ball>& balls) const {
 	for (const auto& ball : balls) {
 		if (ball.getIsActive()) {
@@ -116,7 +126,7 @@ void PhysicsEngine::update(std::vector<Ball>& balls, const Table& table, float d
 			continue;
 		}
 
-        resolveWallCollision(balls[i], table);
+        resolveCushionCollision(balls[i], table);
 
         for (size_t j = i + 1; j < balls.size(); j++) {
             if (balls[j].getIsActive()) {
