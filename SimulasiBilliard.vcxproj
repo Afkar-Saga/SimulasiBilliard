@@ -127,6 +127,7 @@
   <ItemGroup>
     <ClCompile Include="Ball.cpp" />
     <ClCompile Include="CueController.cpp" />
+    <ClCompile Include="Cushion.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="InputHandler.cpp" />
     <ClCompile Include="Pocket.cpp" />
@@ -137,6 +138,7 @@
   <ItemGroup>
     <ClInclude Include="Ball.hpp" />
     <ClInclude Include="CueController.hpp" />
+    <ClInclude Include="Cushion.hpp" />
     <ClInclude Include="Game.hpp" />
     <ClInclude Include="InputHandler.hpp" />
     <ClInclude Include="PhysicsEngine.hpp" />
