@@ -1,25 +1,42 @@
 #include "Game.hpp"
 #include "Cushion.hpp"
+#include <algorithm>
 #include <cmath>
 #include <string>
 
 namespace {
 	const sf::Color Background(255, 255, 255);
 	const sf::Color TextColor(15, 15, 15);
+	const sf::Color MutedColor(110, 110, 110);
 
 	const sf::Vector2f TableCenter(640.0f, 360.0f);
 	const sf::Vector2f TableSize(1040.0f, 500.0f);
 	const float PocketRadius = 22.0f;
 
 	const float BallRadius = 12.0f;
-	const float CueBallStartRatio = 0.75f; 
+	const float CueBallStartRatio = 0.75f;
+	const float RackGap = 1.0f;
 
-	const float Friction = 220.0f;        
-	const float Restitution = 0.85f;     
-	const float PhysicsStep = 1.0f / 240.0f; 
+	const int RackLayout[15] = { 1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 15, 7 };
+
+	const sf::Color BallPalette[7] = {
+		sf::Color(245, 200, 30),
+		sf::Color(30, 80, 190),
+		sf::Color(205, 40, 40),
+		sf::Color(110, 50, 150),
+		sf::Color(240, 130, 30),
+		sf::Color(225, 90, 165),
+		sf::Color(130, 30, 30)
+	};
+
+	const float Friction = 220.0f;
+	const float Restitution = 0.85f;
+	const float PhysicsStep = 1.0f / 240.0f;
 
 	const float PowerBarWidth = 400.0f;
 	const float PowerBarHeight = 18.0f;
+
+	enum class Align { Left, Center, Right };
 
 	bool loadSystemFont(sf::Font& font) {
 		return font.loadFromFile("C:/Windows/Fonts/arial.ttf") ||
@@ -29,6 +46,48 @@ namespace {
 	bool contains(const sf::FloatRect& bounds, const sf::Vector2f& point) {
 		return bounds.contains(point.x, point.y);
 	}
+
+	sf::Text makeText(const sf::Font& font, const std::string& content, unsigned int size,
+		const sf::Color& color, bool bold = false) {
+		sf::Text text;
+		text.setFont(font);
+		text.setString(content);
+		text.setCharacterSize(size);
+		text.setFillColor(color);
+		if (bold) {
+			text.setStyle(sf::Text::Bold);
+		}
+		return text;
+	}
+
+	void placeText(sf::Text& text, float x, float y, Align align) {
+		const sf::FloatRect bounds = text.getLocalBounds();
+		float originX = bounds.left;
+		if (align == Align::Center) {
+			originX = bounds.left + bounds.width / 2.0f;
+		}
+		else if (align == Align::Right) {
+			originX = bounds.left + bounds.width;
+		}
+		text.setOrigin(originX, bounds.top);
+		text.setPosition(x, y);
+	}
+
+	sf::Vector2f clampToArea(sf::Vector2f position, const sf::FloatRect& area, float margin) {
+		position.x = std::max(area.left + margin, std::min(position.x, area.left + area.width - margin));
+		position.y = std::max(area.top + margin, std::min(position.y, area.top + area.height - margin));
+		return position;
+	}
+
+	int countActive(const std::vector<Ball>& balls, BallType type) {
+		int count = 0;
+		for (std::size_t i = 0; i < balls.size(); ++i) {
+			if (balls[i].getType() == type && balls[i].getIsActive()) {
+				++count;
+			}
+		}
+		return count;
+	}
 }
 
 Game::Game()
@@ -37,7 +96,9 @@ Game::Game()
 	fontLoaded(loadSystemFont(font)),
 	table(TableCenter, TableSize),
 	physics(Friction, Restitution),
-	inputHandler(cueController) {
+	inputHandler(cueController),
+	turnManager(gameState),
+	shotInProgress(false) {
 	window.setVerticalSyncEnabled(true);
 	window.setKeyRepeatEnabled(false);
 	setupMenuText();
@@ -98,13 +159,13 @@ void Game::setupMenuText() {
 	helpTitleText.setString("Petunjuk");
 	helpTitleText.setCharacterSize(48);
 	helpTitleText.setFillColor(TextColor);
-	centerText(helpTitleText, 640.0f, 150.0f);
+	centerText(helpTitleText, 640.0f, 110.0f);
 
 	backText.setFont(font);
 	backText.setString("Kembali");
 	backText.setCharacterSize(36);
 	backText.setFillColor(TextColor);
-	centerText(backText, 640.0f, 540.0f);
+	centerText(backText, 640.0f, 560.0f);
 }
 
 void Game::setupTable() {
@@ -128,47 +189,86 @@ void Game::setupTable() {
 	const float middleGap = PocketRadius * 1.1f;
 
 	table.addCushion(Cushion({
-		sf::Vector2f(left + cornerGap, top), 
-		sf::Vector2f(midX - middleGap, top), 
-		sf::Vector2f(midX - middleGap - bevel * 0.6f, top + t), 
+		sf::Vector2f(left + cornerGap, top),
+		sf::Vector2f(midX - middleGap, top),
+		sf::Vector2f(midX - middleGap - bevel * 0.6f, top + t),
 		sf::Vector2f(left + cornerGap + bevel, top + t)}, Restitution));
 	table.addCushion(Cushion({
-		sf::Vector2f(midX + middleGap, top), 
+		sf::Vector2f(midX + middleGap, top),
 		sf::Vector2f(right - cornerGap, top),
-		sf::Vector2f(right - cornerGap - bevel, top + t), 
+		sf::Vector2f(right - cornerGap - bevel, top + t),
 		sf::Vector2f(midX + middleGap + bevel * 0.6f, top + t)}, Restitution));
 	table.addCushion(Cushion({
-		sf::Vector2f(left + cornerGap + bevel, bottom - t), 
+		sf::Vector2f(left + cornerGap + bevel, bottom - t),
 		sf::Vector2f(midX - middleGap - bevel * 0.6f, bottom - t),
-		sf::Vector2f(midX - middleGap, bottom), 
+		sf::Vector2f(midX - middleGap, bottom),
 		sf::Vector2f(left + cornerGap, bottom)}, Restitution));
 	table.addCushion(Cushion({
-		sf::Vector2f(midX + middleGap + bevel * 0.6f, bottom - t), 
+		sf::Vector2f(midX + middleGap + bevel * 0.6f, bottom - t),
 		sf::Vector2f(right - cornerGap - bevel, bottom - t),
-		sf::Vector2f(right - cornerGap, bottom), 
+		sf::Vector2f(right - cornerGap, bottom),
 		sf::Vector2f(midX + middleGap, bottom)}, Restitution));
 	table.addCushion(Cushion({
-		sf::Vector2f(left, top + cornerGap), 
+		sf::Vector2f(left, top + cornerGap),
 		sf::Vector2f(left + t, top + cornerGap + bevel),
-		sf::Vector2f(left + t, bottom - cornerGap - bevel), 
+		sf::Vector2f(left + t, bottom - cornerGap - bevel),
 		sf::Vector2f(left, bottom - cornerGap)}, Restitution));
 	table.addCushion(Cushion({
-		sf::Vector2f(right - t, top + cornerGap + bevel), 
+		sf::Vector2f(right - t, top + cornerGap + bevel),
 		sf::Vector2f(right, top + cornerGap),
-		sf::Vector2f(right, bottom - cornerGap), 
+		sf::Vector2f(right, bottom - cornerGap),
 		sf::Vector2f(right - t, bottom - cornerGap - bevel)}, Restitution));
-
 }
 
-void Game::startGame() {
+void Game::setupBalls() {
 	const sf::FloatRect area = table.getPlayArea();
+	const float centerY = area.top + area.height / 2.0f;
 
 	balls.clear();
+	balls.reserve(16);
+
 	balls.push_back(Ball(
-		sf::Vector2f(area.left + area.width * CueBallStartRatio, area.top + area.height / 2.0f),
+		sf::Vector2f(area.left + area.width * CueBallStartRatio, centerY),
 		BallRadius,
 		BallType::Cue));
 
+	const float spacing = BallRadius * 2.0f + RackGap;
+	const float rowStep = spacing * 0.8660254f;
+	const float apexX = area.left + area.width * (1.0f - CueBallStartRatio);
+	const float direction = (CueBallStartRatio > 0.5f) ? -1.0f : 1.0f;
+
+	sf::Vector2f slots[15];
+	int slot = 0;
+	for (int row = 0; row < 5; ++row) {
+		for (int k = 0; k <= row; ++k) {
+			slots[slot++] = sf::Vector2f(
+				apexX + direction * static_cast<float>(row) * rowStep,
+				centerY + (static_cast<float>(k) - static_cast<float>(row) / 2.0f) * spacing);
+		}
+	}
+
+	sf::Vector2f positionOfNumber[16];
+	for (int s = 0; s < 15; ++s) {
+		positionOfNumber[RackLayout[s]] = slots[s];
+	}
+
+	for (int number = 1; number <= 15; ++number) {
+		BallType type = BallType::Solid;
+		if (number == 8) {
+			type = BallType::EightBall;
+		}
+		else if (number > 8) {
+			type = BallType::Striped;
+		}
+		balls.push_back(Ball(positionOfNumber[number], BallRadius, type));
+	}
+}
+
+void Game::startGame() {
+	gameState.reset();
+	physics.resetShotEvents();
+	shotInProgress = false;
+	setupBalls();
 	cueController.reset();
 	currentState = AppState::Playing;
 }
@@ -185,6 +285,84 @@ bool Game::anyBallMoving() const {
 		}
 	}
 	return false;
+}
+
+void Game::finishShot() {
+	ShotResult result;
+	result.pocketed = physics.getPocketedBalls();
+	result.cuePocketed = physics.IsCuePocketed();
+	result.cueHitObjectBall = physics.HasCueHitObjectBall();
+	physics.resetShotEvents();
+
+	turnManager.evaluateShot(result);
+
+	if (!gameState.isGameOver() && gameState.isBallInHand()) {
+		beginPlacement();
+	}
+}
+
+void Game::beginPlacement() {
+	cueController.cancelCharge();
+
+	Ball& cueBall = balls[0];
+	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
+	const sf::Vector2f position = clampToArea(mouse, table.getPlayArea(), cueBall.getRadius());
+
+	cueBall.respawnAt(position);
+	cueBall.setPosition(position);
+}
+
+void Game::handlePlacementEvent(const sf::Event& event) {
+	sf::Vector2f mouse;
+	const PlacementInput input = inputHandler.handlePlacementEvent(event, window, mouse);
+	if (input == PlacementInput::None) {
+		return;
+	}
+
+	Ball& cueBall = balls[0];
+	const sf::Vector2f position = clampToArea(mouse, table.getPlayArea(), cueBall.getRadius());
+	cueBall.setPosition(position);
+
+	if (input == PlacementInput::Confirm && isValidCuePosition(position)) {
+		gameState.setBallInHand(false);
+	}
+}
+
+bool Game::isValidCuePosition(sf::Vector2f position) const {
+	const float radius = balls[0].getRadius();
+
+	for (std::size_t i = 1; i < balls.size(); ++i) {
+		if (!balls[i].getIsActive()) {
+			continue;
+		}
+
+		const sf::Vector2f delta = balls[i].getPosition() - position;
+		const float minDistance = radius + balls[i].getRadius();
+		if (delta.x * delta.x + delta.y * delta.y < minDistance * minDistance) {
+			return false;
+		}
+	}
+
+	const std::vector<Pocket>& pockets = table.getPockets();
+	for (std::size_t i = 0; i < pockets.size(); ++i) {
+		const sf::Vector2f delta = pockets[i].getPosition() - position;
+		const float limit = pockets[i].getRadius() + radius;
+		if (delta.x * delta.x + delta.y * delta.y <= limit * limit) {
+			return false;
+		}
+	}
+
+	Ball probe(position, radius, BallType::Cue);
+	const std::vector<Cushion>& cushions = table.getCushions();
+	for (std::size_t i = 0; i < cushions.size(); ++i) {
+		cushions[i].resolveCollision(probe);
+		const sf::Vector2f moved = probe.getPosition() - position;
+		if (moved.x != 0.0f || moved.y != 0.0f) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 void Game::centerText(sf::Text& text, float centerX, float topY) {
@@ -234,8 +412,18 @@ void Game::processEvents() {
 		}
 
 		if (wasPlaying && currentState == AppState::Playing && !balls.empty()) {
-			const bool canShoot = balls[0].getIsActive() && !anyBallMoving();
-			inputHandler.handleCueEvent(event, window, balls[0], canShoot);
+			if (gameState.isGameOver()) {
+				if (event.type == sf::Event::KeyPressed && event.key.code == sf::Keyboard::Return) {
+					startGame();
+				}
+			}
+			else if (gameState.isBallInHand()) {
+				handlePlacementEvent(event);
+			}
+			else {
+				const bool canShoot = balls[0].getIsActive() && !anyBallMoving();
+				inputHandler.handleCueEvent(event, window, balls[0], canShoot);
+			}
 		}
 	}
 }
@@ -245,12 +433,27 @@ void Game::update(float deltaTime) {
 		return;
 	}
 
+	if (gameState.isGameOver() || gameState.isBallInHand()) {
+		return;
+	}
+
+	if (!shotInProgress && anyBallMoving()) {
+		shotInProgress = true;
+		physics.resetShotEvents();
+	}
+
 	const int steps = static_cast<int>(std::ceil(deltaTime / PhysicsStep));
 	if (steps > 0) {
 		const float step = deltaTime / static_cast<float>(steps);
 		for (int i = 0; i < steps; ++i) {
 			physics.update(balls, table, step);
 		}
+	}
+
+	if (shotInProgress && !anyBallMoving()) {
+		shotInProgress = false;
+		finishShot();
+		return;
 	}
 
 	if (!anyBallMoving()) {
@@ -276,18 +479,200 @@ void Game::drawMenu() {
 	window.draw(exitText);
 }
 
-void Game::drawGameScene() {
-	table.draw(window);
-
+void Game::drawBalls() {
 	for (std::size_t i = 0; i < balls.size(); ++i) {
-		balls[i].draw(window);
+		Ball& ball = balls[i];
+		if (!ball.getIsActive()) {
+			continue;
+		}
+
+		ball.draw(window);
+
+		const sf::Vector2f position = ball.getPosition();
+		const float radius = ball.getRadius();
+		const BallType type = ball.getType();
+
+		if (type == BallType::Solid || type == BallType::EightBall) {
+			sf::CircleShape fill(radius, 32);
+			fill.setOrigin(radius, radius);
+			fill.setPosition(position);
+			fill.setFillColor(type == BallType::EightBall ? sf::Color(20, 20, 20) : BallPalette[(i - 1) % 7]);
+			window.draw(fill);
+		}
+		else if (type == BallType::Striped) {
+			sf::VertexArray band(sf::TriangleStrip);
+			const sf::Color color = BallPalette[(i - 9) % 7];
+			const int steps = 16;
+			for (int s = 0; s <= steps; ++s) {
+				const float x = -radius + 2.0f * radius * static_cast<float>(s) / static_cast<float>(steps);
+				const float limit = std::sqrt(std::max(0.0f, radius * radius - x * x));
+				const float y = std::min(limit, radius * 0.55f);
+				band.append(sf::Vertex(sf::Vector2f(position.x + x, position.y - y), color));
+				band.append(sf::Vertex(sf::Vector2f(position.x + x, position.y + y), color));
+			}
+			window.draw(band);
+		}
+
+		if (fontLoaded && i >= 1) {
+			sf::CircleShape disc(radius * 0.58f, 24);
+			disc.setOrigin(disc.getRadius(), disc.getRadius());
+			disc.setPosition(position);
+			disc.setFillColor(sf::Color(250, 250, 245));
+			window.draw(disc);
+
+			sf::Text number = makeText(font, std::to_string(i), 11, TextColor);
+			const sf::FloatRect numberBounds = number.getLocalBounds();
+			number.setOrigin(std::floor(numberBounds.left + numberBounds.width / 2.0f),
+				std::floor(numberBounds.top + numberBounds.height / 2.0f));
+			number.setPosition(std::floor(position.x), std::floor(position.y));
+			window.draw(number);
+		}
+
+		sf::CircleShape ring(radius, 32);
+		ring.setOrigin(radius, radius);
+		ring.setPosition(position);
+		ring.setFillColor(sf::Color::Transparent);
+		ring.setOutlineThickness(1.2f);
+		ring.setOutlineColor(sf::Color(40, 40, 40, 200));
+		window.draw(ring);
+	}
+}
+
+void Game::drawHUD() {
+	if (!fontLoaded) {
+		return;
 	}
 
-	if (!balls.empty() && balls[0].getIsActive() && !anyBallMoving()) {
+	const sf::FloatRect area = table.getPlayArea();
+	const float panelWidth = 300.0f;
+	const float panelHeight = 76.0f;
+	const float panelTop = 8.0f;
+	const bool gameOver = gameState.isGameOver();
+
+	for (int side = 0; side < 2; ++side) {
+		const BallGroup group = (side == 0) ? BallGroup::Solid : BallGroup::Striped;
+		const BallType type = (side == 0) ? BallType::Solid : BallType::Striped;
+		const float panelX = (side == 0) ? area.left : area.left + area.width - panelWidth;
+
+		int ownerIndex = -1;
+		for (int p = 0; p < 2; ++p) {
+			if (gameState.getPlayer(p).getGroup() == group) {
+				ownerIndex = p;
+			}
+		}
+		const bool isActiveGroup = !gameOver && ownerIndex >= 0 && ownerIndex == gameState.getActiveIndex();
+		const int remaining = countActive(balls, type);
+
+		sf::RectangleShape panel(sf::Vector2f(panelWidth, panelHeight));
+		panel.setPosition(panelX, panelTop);
+		panel.setFillColor(sf::Color(245, 245, 245));
+		panel.setOutlineThickness(isActiveGroup ? 3.0f : 1.5f);
+		panel.setOutlineColor(isActiveGroup ? sf::Color(30, 110, 200) : sf::Color(150, 150, 150));
+		window.draw(panel);
+
+		sf::Text title = makeText(font, side == 0 ? "Solid (1-7)" : "Stripe (9-15)", 20, TextColor, true);
+		placeText(title, panelX + 12.0f, panelTop + 6.0f, Align::Left);
+		window.draw(title);
+
+		sf::Text count = makeText(font, "Sisa: " + std::to_string(remaining) + " bola", 22, TextColor);
+		placeText(count, panelX + 12.0f, panelTop + 30.0f, Align::Left);
+		window.draw(count);
+
+		std::string owner = (ownerIndex >= 0) ? gameState.getPlayer(ownerIndex).getName() : "Belum ada pemilik";
+		if (ownerIndex >= 0 && remaining == 0) {
+			owner += " - tinggal bola 8";
+		}
+		sf::Text ownerText = makeText(font, owner, 16, MutedColor);
+		placeText(ownerText, panelX + 12.0f, panelTop + 56.0f, Align::Left);
+		window.draw(ownerText);
+	}
+
+	sf::Text turnLabel = makeText(font, gameOver ? "Pertandingan selesai" : "Giliran", 18, MutedColor);
+	placeText(turnLabel, 640.0f, panelTop + 2.0f, Align::Center);
+	window.draw(turnLabel);
+
+	if (!gameOver) {
+		sf::Text turnName = makeText(font, gameState.getActivePlayer().getName(), 36, TextColor, true);
+		placeText(turnName, 640.0f, panelTop + 24.0f, Align::Center);
+		window.draw(turnName);
+	}
+
+	if (!gameOver && !gameState.getMessage().empty()) {
+		sf::Text message = makeText(font, gameState.getMessage(), 18, sf::Color(40, 40, 40));
+		placeText(message, 640.0f, 690.0f, Align::Center);
+		window.draw(message);
+	}
+}
+
+void Game::drawPlacementIndicator() {
+	const Ball& cueBall = balls[0];
+	const bool valid = isValidCuePosition(cueBall.getPosition());
+	const float radius = cueBall.getRadius() + 5.0f;
+
+	sf::CircleShape ring(radius, 40);
+	ring.setOrigin(radius, radius);
+	ring.setPosition(cueBall.getPosition());
+	ring.setFillColor(sf::Color::Transparent);
+	ring.setOutlineThickness(3.0f);
+	ring.setOutlineColor(valid ? sf::Color(40, 180, 60) : sf::Color(210, 40, 40));
+	window.draw(ring);
+
+	if (fontLoaded) {
+		sf::Text hint = makeText(font,
+			valid ? "Klik kiri untuk menempatkan cue ball" : "Posisi tidak valid (menimpa bola, pocket, atau bantalan)",
+			20, TextColor);
+		placeText(hint, 640.0f, 634.0f, Align::Center);
+		window.draw(hint);
+	}
+}
+
+void Game::drawGameOver() {
+	sf::RectangleShape dim(sf::Vector2f(1280.0f, 720.0f));
+	dim.setFillColor(sf::Color(0, 0, 0, 150));
+	window.draw(dim);
+
+	if (!fontLoaded) {
+		return;
+	}
+
+	const Player& winner = gameState.getPlayer(gameState.getWinnerIndex());
+
+	sf::Text title = makeText(font, winner.getName() + " menang!", 60, sf::Color::White, true);
+	placeText(title, 640.0f, 240.0f, Align::Center);
+	window.draw(title);
+
+	sf::Text reason = makeText(font, gameState.getMessage(), 22, sf::Color(230, 230, 230));
+	placeText(reason, 640.0f, 330.0f, Align::Center);
+	window.draw(reason);
+
+	sf::Text hint = makeText(font, "Tekan Enter untuk bermain lagi, Esc untuk kembali ke menu", 26, sf::Color::White);
+	placeText(hint, 640.0f, 400.0f, Align::Center);
+	window.draw(hint);
+}
+
+void Game::drawGameScene() {
+	table.draw(window);
+	drawBalls();
+
+	const bool gameOver = gameState.isGameOver();
+	const bool placing = gameState.isBallInHand() && !gameOver;
+
+	if (!gameOver && !placing && balls[0].getIsActive() && !anyBallMoving()) {
 		cueController.draw(window, balls[0]);
 	}
 
-	drawPowerBar();
+	drawHUD();
+
+	if (placing) {
+		drawPlacementIndicator();
+	}
+	else if (!gameOver) {
+		drawPowerBar();
+	}
+
+	if (gameOver) {
+		drawGameOver();
+	}
 }
 
 void Game::drawPowerBar() {
@@ -340,14 +725,42 @@ void Game::drawInstructions() {
 	aimHint.setString("Bidik: gerakkan mouse, atau tekan A/D atau panah kiri/kanan (tahan Shift = lebih halus)");
 	aimHint.setCharacterSize(26);
 	aimHint.setFillColor(TextColor);
-	centerText(aimHint, 640.0f, 280.0f);
+	centerText(aimHint, 640.0f, 210.0f);
 
 	sf::Text shotHint;
 	shotHint.setFont(font);
 	shotHint.setString("Pukul: tahan Spasi atau klik kiri untuk mengisi kekuatan, lepas untuk memukul. Klik kanan = batal");
 	shotHint.setCharacterSize(26);
 	shotHint.setFillColor(TextColor);
-	centerText(shotHint, 640.0f, 340.0f);
+	centerText(shotHint, 640.0f, 260.0f);
+
+	sf::Text playHint1;
+	aimHint.setFont(font);
+	aimHint.setString("Kelompok bola (Solid 1-7 atau Stripe 9-15) ditentukan oleh bola pertama yang masuk");
+	aimHint.setCharacterSize(26);
+	aimHint.setFillColor(TextColor);
+	centerText(aimHint, 640.0f, 360.0f);
+
+	sf::Text playHint2;
+	shotHint.setFont(font);
+	shotHint.setString("Foul: cue ball masuk pocket, atau cue ball tidak mengenai bola objek mana pun");
+	shotHint.setCharacterSize(26);
+	shotHint.setFillColor(TextColor);
+	centerText(shotHint, 640.0f, 410.0f);
+
+	sf::Text playHint3;
+	aimHint.setFont(font);
+	aimHint.setString("Setelah foul, pemain berikutnya menempatkan cue ball secara bebas (klik kiri)");
+	aimHint.setCharacterSize(26);
+	aimHint.setFillColor(TextColor);
+	centerText(aimHint, 640.0f, 460.0f);
+
+	sf::Text playHint4;
+	shotHint.setFont(font);
+	shotHint.setString("Masukkan semua bola kelompok, lalu bola 8. Bola 8 masuk lebih awal berarti kalah");
+	shotHint.setCharacterSize(26);
+	shotHint.setFillColor(TextColor);
+	centerText(shotHint, 640.0f, 510.0f);
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 	backText.setFillColor(contains(backText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
@@ -355,6 +768,10 @@ void Game::drawInstructions() {
 	window.draw(helpTitleText);
 	window.draw(aimHint);
 	window.draw(shotHint);
+	window.draw(playHint1);
+	window.draw(playHint2);
+	window.draw(playHint3);
+	window.draw(playHint4);
 	window.draw(backText);
 }
 

@@ -5,6 +5,12 @@
 #include "Ball.hpp"
 #include "CueController.hpp"
 
+enum class PlacementInput {
+    None,
+    Move,
+    Confirm
+};
+
 class InputHandler {
 private:
     CueController& cueController;
@@ -14,6 +20,8 @@ public:
     void handleCueEvent(const sf::Event& event, const sf::RenderWindow& window, Ball& cueBall, bool canShoot);
 
     void updateKeyboardAim(float dt, const sf::RenderWindow& window);
+
+    PlacementInput handlePlacementEvent(const sf::Event& event, const sf::RenderWindow& window, sf::Vector2f& position);
 };
 
 #endif
