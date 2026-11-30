@@ -739,28 +739,28 @@ void Game::drawInstructions() {
 	aimHint.setString("Kelompok bola (Solid 1-7 atau Stripe 9-15) ditentukan oleh bola pertama yang masuk");
 	aimHint.setCharacterSize(26);
 	aimHint.setFillColor(TextColor);
-	centerText(aimHint, 640.0f, 360.0f);
+	centerText(playHint1, 640.0f, 360.0f);
 
 	sf::Text playHint2;
 	shotHint.setFont(font);
 	shotHint.setString("Foul: cue ball masuk pocket, atau cue ball tidak mengenai bola objek mana pun");
 	shotHint.setCharacterSize(26);
 	shotHint.setFillColor(TextColor);
-	centerText(shotHint, 640.0f, 410.0f);
+	centerText(playHint2, 640.0f, 410.0f);
 
 	sf::Text playHint3;
 	aimHint.setFont(font);
 	aimHint.setString("Setelah foul, pemain berikutnya menempatkan cue ball secara bebas (klik kiri)");
 	aimHint.setCharacterSize(26);
 	aimHint.setFillColor(TextColor);
-	centerText(aimHint, 640.0f, 460.0f);
+	centerText(playHint3, 640.0f, 460.0f);
 
 	sf::Text playHint4;
 	shotHint.setFont(font);
 	shotHint.setString("Masukkan semua bola kelompok, lalu bola 8. Bola 8 masuk lebih awal berarti kalah");
 	shotHint.setCharacterSize(26);
 	shotHint.setFillColor(TextColor);
-	centerText(shotHint, 640.0f, 510.0f);
+	centerText(playHint4, 640.0f, 510.0f);
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 	backText.setFillColor(contains(backText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
