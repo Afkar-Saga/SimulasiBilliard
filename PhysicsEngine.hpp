@@ -12,6 +12,9 @@ private:
     float restitution;
     float timeStep;
 	bool cuePocketed;
+    bool cueHitObjectBall;
+    BallType cueFirstHitType;
+    std::vector<BallType> pocketedBalls;
 public:
     PhysicsEngine(float fric, float rest, float tStep = 0.016f);
 
@@ -23,6 +26,10 @@ public:
 	bool areBallsStopped(const std::vector<Ball>& balls) const;
     bool IsCuePocketed() const;
 	void resetCuePocketed();
+    bool HasCueHitObjectBall() const;
+    BallType GetCueFirstHitType() const;
+    const std::vector<BallType>& getPocketedBalls() const;
+    void resetShotEvents();
     void update(std::vector<Ball>& balls, const Table& table, float dt);
 };
 
