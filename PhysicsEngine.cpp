@@ -2,13 +2,13 @@
 #include <cmath>
 #include <algorithm>
 
-PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false) {}
+PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue) {}
 
 void PhysicsEngine::applyFriction(Ball& ball, float dt) {
     sf::Vector2f vel = ball.getVelocity();
     float speed = sqrt(vel.x * vel.x + vel.y * vel.y);
 
-    if (speed > 0.1f) {
+    if (speed > 0.1f && speed > friction * dt) {
         sf::Vector2f frictionForce = -friction * vel / speed;
         ball.setVelocity(vel + frictionForce * dt);
     }
@@ -63,6 +63,13 @@ void PhysicsEngine::resolveBallCollision(Ball& a, Ball& b) {
             return;
         }
 
+        if (velocityAlongNormal < 0.0f && (a.getType() == BallType::Cue) != (b.getType() == BallType::Cue)) {
+            cueHitObjectBall = true;
+            if (cueFirstHitType == BallType::Cue) {
+                cueFirstHitType = a.getType() == BallType::Cue ? b.getType() : a.getType();
+            }
+        }
+
         float impulse = -(1 + restitution) * velocityAlongNormal;
         impulse /= 2.f;
         sf::Vector2f impulseVector = impulse * normal;
@@ -75,6 +82,7 @@ void PhysicsEngine::resolvePocketCollision(Ball& ball, const Table& table) {
 	for (const auto& pocket : table.getPockets()) {
         if (pocket.contains(ball)) {
             ball.setPocketed();
+            pocketedBalls.push_back(ball.getType());
 			if (ball.getType() == BallType::Cue) {
 				cuePocketed = true;
 			}
@@ -134,13 +142,23 @@ void PhysicsEngine::update(std::vector<Ball>& balls, const Table& table, float d
             }
         }
     }
-	if (cuePocketed && areBallsStopped(balls)) {
-		for (auto& ball : balls) {
-			if (ball.getType() == BallType::Cue) {
-				ball.respawn();
-				break;
-			}
-		}
-		cuePocketed = false;
-	}
+}
+
+bool PhysicsEngine::HasCueHitObjectBall() const {
+    return cueHitObjectBall;
+}
+
+BallType PhysicsEngine::GetCueFirstHitType() const {
+    return cueFirstHitType;
+}
+
+const std::vector<BallType>& PhysicsEngine::getPocketedBalls() const {
+    return pocketedBalls;
+}
+
+void PhysicsEngine::resetShotEvents() {
+    cuePocketed = false;
+    cueHitObjectBall = false;
+    cueFirstHitType = BallType::Cue;
+    pocketedBalls.clear();
 }
