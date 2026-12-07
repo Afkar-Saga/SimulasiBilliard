@@ -29,7 +29,15 @@ void TurnManager::evaluateShot(const ShotResult& result) {
     Player& shooter = gameState.getActivePlayer();
     Player& opponent = gameState.getOpponent();
 
-    const bool foul = result.cuePocketed || !result.cueHitObjectBall;
+    const BallGroup assignedGroup = shooter.getGroup();
+    const bool legalEightBallContact = shooter.hasClearedGroup() &&
+        result.cueFirstHitType == BallType::EightBall;
+    const bool wrongFirstContact = assignedGroup != BallGroup::None && result.cueHitObjectBall &&
+        !legalEightBallContact &&
+        (assignedGroup == BallGroup::Solid
+            ? result.cueFirstHitType != BallType::Solid
+            : result.cueFirstHitType != BallType::Striped);
+    const bool foul = result.cuePocketed || !result.cueHitObjectBall || wrongFirstContact;
 
     bool shooterScored = false;
     std::string message;
@@ -52,10 +60,7 @@ void TurnManager::evaluateShot(const ShotResult& result) {
             }
             else {
                 gameState.setWinner(opponentIndex);
-                const std::string reason = foul
-                    ? " memasukkan bola 8 saat foul. "
-                    : " memasukkan bola 8 sebelum semua bola kelompoknya. ";
-                gameState.setMessage(shooter.getName() + reason + opponent.getName() + " menang!");
+                gameState.setMessage(shooter.getName() + " memasukkan bola 8 sebelum semua bola kelompoknya. " + opponent.getName() + " menang!");
             }
             return;
         }
@@ -79,7 +84,9 @@ void TurnManager::evaluateShot(const ShotResult& result) {
     if (foul) {
         message += result.cuePocketed
             ? "Foul: cue ball masuk pocket. "
-            : "Foul: cue ball tidak mengenai bola objek. ";
+            : wrongFirstContact
+                ? "Foul: kontak pertama cue ball bukan kelompok sendiri. "
+                : "Foul: cue ball tidak mengenai bola objek. ";
         gameState.switchTurn();
         gameState.setBallInHand(true);
         message += gameState.getActivePlayer().getName() + " menempatkan cue ball.";

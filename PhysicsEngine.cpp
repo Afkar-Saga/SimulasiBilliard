@@ -2,7 +2,7 @@
 #include <cmath>
 #include <algorithm>
 
-PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false) {}
+PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue) {}
 
 void PhysicsEngine::applyFriction(Ball& ball, float dt) {
     sf::Vector2f vel = ball.getVelocity();
@@ -65,6 +65,9 @@ void PhysicsEngine::resolveBallCollision(Ball& a, Ball& b) {
 
         if (velocityAlongNormal < 0.0f && (a.getType() == BallType::Cue) != (b.getType() == BallType::Cue)) {
             cueHitObjectBall = true;
+            if (cueFirstHitType == BallType::Cue) {
+                cueFirstHitType = a.getType() == BallType::Cue ? b.getType() : a.getType();
+            }
         }
 
         float impulse = -(1 + restitution) * velocityAlongNormal;
@@ -145,6 +148,10 @@ bool PhysicsEngine::HasCueHitObjectBall() const {
     return cueHitObjectBall;
 }
 
+BallType PhysicsEngine::GetCueFirstHitType() const {
+    return cueFirstHitType;
+}
+
 const std::vector<BallType>& PhysicsEngine::getPocketedBalls() const {
     return pocketedBalls;
 }
@@ -152,5 +159,6 @@ const std::vector<BallType>& PhysicsEngine::getPocketedBalls() const {
 void PhysicsEngine::resetShotEvents() {
     cuePocketed = false;
     cueHitObjectBall = false;
+    cueFirstHitType = BallType::Cue;
     pocketedBalls.clear();
 }

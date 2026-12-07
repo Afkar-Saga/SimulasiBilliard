@@ -5,12 +5,12 @@
 #include <string>
 
 namespace {
-	const sf::Color Background(255, 255, 255);
+	const sf::Color Background(236, 242, 238);
 	const sf::Color TextColor(15, 15, 15);
 	const sf::Color MutedColor(110, 110, 110);
 
 	const sf::Vector2f TableCenter(640.0f, 360.0f);
-	const sf::Vector2f TableSize(1040.0f, 500.0f);
+	const sf::Vector2f TableSize(936.0f, 450.0f);
 	const float PocketRadius = 22.0f;
 
 	const float BallRadius = 12.0f;
@@ -175,13 +175,14 @@ void Game::setupTable() {
 	const float top = area.top;
 	const float bottom = area.top + area.height;
 	const float midX = area.left + area.width / 2.0f;
+	const float centerPocketRadius = PocketRadius * 0.82f;
 
 	table.addPocket(Pocket(sf::Vector2f(left, top), PocketRadius));
 	table.addPocket(Pocket(sf::Vector2f(right, top), PocketRadius));
 	table.addPocket(Pocket(sf::Vector2f(left, bottom), PocketRadius));
 	table.addPocket(Pocket(sf::Vector2f(right, bottom), PocketRadius));
-	table.addPocket(Pocket(sf::Vector2f(midX, top), PocketRadius));
-	table.addPocket(Pocket(sf::Vector2f(midX, bottom), PocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(midX, top - 3.0f), centerPocketRadius));
+	table.addPocket(Pocket(sf::Vector2f(midX, bottom + 3.0f), centerPocketRadius));
 
 	const float t = 14.0f;
 	const float bevel = 10.0f;
@@ -292,6 +293,7 @@ void Game::finishShot() {
 	result.pocketed = physics.getPocketedBalls();
 	result.cuePocketed = physics.IsCuePocketed();
 	result.cueHitObjectBall = physics.HasCueHitObjectBall();
+	result.cueFirstHitType = physics.GetCueFirstHitType();
 	physics.resetShotEvents();
 
 	turnManager.evaluateShot(result);
@@ -395,13 +397,13 @@ void Game::processEvents() {
 				sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
 
 			if (currentState == AppState::MainMenu) {
-				if (contains(startText.getGlobalBounds(), mousePosition)) {
+				if (sf::FloatRect(500.0f, 322.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
 					startGame();
 				}
-				else if (contains(instructionsText.getGlobalBounds(), mousePosition)) {
+				else if (sf::FloatRect(500.0f, 405.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
 					currentState = AppState::Instructions;
 				}
-				else if (contains(exitText.getGlobalBounds(), mousePosition)) {
+				else if (sf::FloatRect(500.0f, 488.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
 					window.close();
 				}
 			}
@@ -415,6 +417,17 @@ void Game::processEvents() {
 			if (gameState.isGameOver()) {
 				if (event.type == sf::Event::KeyPressed && event.key.code == sf::Keyboard::Return) {
 					startGame();
+				}
+				else if (event.type == sf::Event::MouseButtonPressed &&
+					event.mouseButton.button == sf::Mouse::Left) {
+					const sf::Vector2f mouse = window.mapPixelToCoords(
+						sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
+					if (sf::FloatRect(390.0f, 475.0f, 220.0f, 58.0f).contains(mouse.x, mouse.y)) {
+						startGame();
+					}
+					else if (sf::FloatRect(630.0f, 475.0f, 260.0f, 58.0f).contains(mouse.x, mouse.y)) {
+						currentState = AppState::MainMenu;
+					}
 				}
 			}
 			else if (gameState.isBallInHand()) {
@@ -468,9 +481,25 @@ void Game::drawMenu() {
 	}
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
-	startText.setFillColor(contains(startText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
-	instructionsText.setFillColor(contains(instructionsText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
-	exitText.setFillColor(contains(exitText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
+
+	const sf::FloatRect buttonBounds[3] = {
+		sf::FloatRect(500.0f, 322.0f, 280.0f, 68.0f),
+		sf::FloatRect(500.0f, 405.0f, 280.0f, 68.0f),
+		sf::FloatRect(500.0f, 488.0f, 280.0f, 68.0f)
+	};
+	sf::Text* labels[3] = { &startText, &instructionsText, &exitText };
+	for (int i = 0; i < 3; ++i) {
+		const bool hovered = contains(buttonBounds[i], mouse);
+		sf::RectangleShape button(sf::Vector2f(buttonBounds[i].width, buttonBounds[i].height));
+		button.setPosition(buttonBounds[i].left, buttonBounds[i].top);
+		button.setFillColor(i == 0
+			? (hovered ? sf::Color(35, 119, 78) : sf::Color(27, 99, 64))
+			: (hovered ? sf::Color(226, 235, 229) : sf::Color(239, 244, 240)));
+		button.setOutlineThickness(1.0f);
+		button.setOutlineColor(i == 0 ? sf::Color(19, 76, 49) : sf::Color(199, 212, 203));
+		window.draw(button);
+		labels[i]->setFillColor(i == 0 ? sf::Color::White : sf::Color(35, 65, 49));
+	}
 
 	window.draw(titleText);
 	window.draw(groupText);
@@ -628,25 +657,65 @@ void Game::drawPlacementIndicator() {
 
 void Game::drawGameOver() {
 	sf::RectangleShape dim(sf::Vector2f(1280.0f, 720.0f));
-	dim.setFillColor(sf::Color(0, 0, 0, 150));
+	dim.setFillColor(sf::Color(8, 17, 24, 190));
 	window.draw(dim);
 
 	if (!fontLoaded) {
 		return;
 	}
 
-	const Player& winner = gameState.getPlayer(gameState.getWinnerIndex());
+	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
+	sf::RectangleShape panel(sf::Vector2f(560.0f, 420.0f));
+	panel.setPosition(360.0f, 180.0f);
+	panel.setFillColor(sf::Color(243, 247, 245));
+	panel.setOutlineThickness(3.0f);
+	panel.setOutlineColor(sf::Color(201, 161, 78));
+	window.draw(panel);
 
-	sf::Text title = makeText(font, winner.getName() + " menang!", 60, sf::Color::White, true);
-	placeText(title, 640.0f, 240.0f, Align::Center);
+	const Player& winner = gameState.getPlayer(gameState.getWinnerIndex());
+	sf::Text eyebrow = makeText(font, "PERTANDINGAN SELESAI", 18, sf::Color(76, 112, 98), true);
+	placeText(eyebrow, 640.0f, 220.0f, Align::Center);
+	window.draw(eyebrow);
+
+	sf::Text title = makeText(font, winner.getName() + " menang!", 54, sf::Color(24, 55, 42), true);
+	placeText(title, 640.0f, 264.0f, Align::Center);
 	window.draw(title);
 
-	sf::Text reason = makeText(font, gameState.getMessage(), 22, sf::Color(230, 230, 230));
-	placeText(reason, 640.0f, 330.0f, Align::Center);
+	std::string reasonText = gameState.getMessage();
+	if (reasonText.size() > 54) {
+		const std::size_t split = reasonText.rfind(' ', 54);
+		if (split != std::string::npos) {
+			reasonText.replace(split, 1, "\n");
+		}
+	}
+	sf::Text reason = makeText(font, reasonText, 20, sf::Color(75, 83, 80));
+	placeText(reason, 640.0f, 346.0f, Align::Center);
 	window.draw(reason);
 
-	sf::Text hint = makeText(font, "Tekan Enter untuk bermain lagi, Esc untuk kembali ke menu", 26, sf::Color::White);
-	placeText(hint, 640.0f, 400.0f, Align::Center);
+	sf::RectangleShape replay(sf::Vector2f(220.0f, 58.0f));
+	replay.setPosition(390.0f, 475.0f);
+	replay.setFillColor(sf::FloatRect(390.0f, 475.0f, 220.0f, 58.0f).contains(mouse.x, mouse.y)
+		? sf::Color(35, 119, 78) : sf::Color(27, 99, 64));
+	replay.setOutlineThickness(1.0f);
+	replay.setOutlineColor(sf::Color(19, 76, 49));
+	window.draw(replay);
+	sf::Text replayText = makeText(font, "Main Lagi", 23, sf::Color::White, true);
+	placeText(replayText, 500.0f, 490.0f, Align::Center);
+	window.draw(replayText);
+
+	sf::RectangleShape menu(sf::Vector2f(260.0f, 58.0f));
+	menu.setPosition(630.0f, 475.0f);
+	menu.setFillColor(sf::FloatRect(630.0f, 475.0f, 260.0f, 58.0f).contains(mouse.x, mouse.y)
+		? sf::Color(227, 233, 229) : sf::Color(215, 224, 219));
+	menu.setOutlineThickness(1.0f);
+	menu.setOutlineColor(sf::Color(153, 173, 162));
+	window.draw(menu);
+	sf::Text menuText = makeText(font, "Kembali ke Menu", 22, sf::Color(35, 65, 49), true);
+	placeText(menuText, 760.0f, 490.0f, Align::Center);
+	window.draw(menuText);
+
+	sf::Text hint = makeText(font, "Enter untuk bermain lagi", 16, sf::Color(111, 124, 117));
+	placeText(hint, 640.0f, 555.0f, Align::Center);
 	window.draw(hint);
 }
 
@@ -719,59 +788,34 @@ void Game::drawInstructions() {
 	if (!fontLoaded) {
 		return;
 	}
+	sf::RectangleShape panel(sf::Vector2f(1040.0f, 540.0f));
+	panel.setPosition(120.0f, 70.0f);
+	panel.setFillColor(sf::Color(250, 252, 250));
+	panel.setOutlineThickness(2.0f);
+	panel.setOutlineColor(sf::Color(191, 207, 197));
+	window.draw(panel);
 
-	sf::Text aimHint;
-	aimHint.setFont(font);
-	aimHint.setString("Bidik: gerakkan mouse, atau tekan A/D atau panah kiri/kanan (tahan Shift = lebih halus)");
-	aimHint.setCharacterSize(26);
-	aimHint.setFillColor(TextColor);
-	centerText(aimHint, 640.0f, 210.0f);
+	sf::Text helpTitle = makeText(font, "Petunjuk", 48, sf::Color(24, 75, 49), true);
+	placeText(helpTitle, 640.0f, 105.0f, Align::Center);
+	window.draw(helpTitle);
 
-	sf::Text shotHint;
-	shotHint.setFont(font);
-	shotHint.setString("Pukul: tahan Spasi atau klik kiri untuk mengisi kekuatan, lepas untuk memukul. Klik kanan = batal");
-	shotHint.setCharacterSize(26);
-	shotHint.setFillColor(TextColor);
-	centerText(shotHint, 640.0f, 260.0f);
-
-	sf::Text playHint1;
-	aimHint.setFont(font);
-	aimHint.setString("Kelompok bola (Solid 1-7 atau Stripe 9-15) ditentukan oleh bola pertama yang masuk");
-	aimHint.setCharacterSize(26);
-	aimHint.setFillColor(TextColor);
-	centerText(playHint1, 640.0f, 360.0f);
-
-	sf::Text playHint2;
-	shotHint.setFont(font);
-	shotHint.setString("Foul: cue ball masuk pocket, atau cue ball tidak mengenai bola objek mana pun");
-	shotHint.setCharacterSize(26);
-	shotHint.setFillColor(TextColor);
-	centerText(playHint2, 640.0f, 410.0f);
-
-	sf::Text playHint3;
-	aimHint.setFont(font);
-	aimHint.setString("Setelah foul, pemain berikutnya menempatkan cue ball secara bebas (klik kiri)");
-	aimHint.setCharacterSize(26);
-	aimHint.setFillColor(TextColor);
-	centerText(playHint3, 640.0f, 460.0f);
-
-	sf::Text playHint4;
-	shotHint.setFont(font);
-	shotHint.setString("Masukkan semua bola kelompok, lalu bola 8. Bola 8 masuk lebih awal berarti kalah");
-	shotHint.setCharacterSize(26);
-	shotHint.setFillColor(TextColor);
-	centerText(playHint4, 640.0f, 510.0f);
+	const char* instructions[] = {
+		"Bidik dengan mouse, atau tekan A/D atau panah kiri/kanan (Shift = lebih halus)",
+		"Tahan Spasi atau klik kiri untuk mengisi kekuatan, lalu lepas untuk memukul",
+		"Kelompok Solid atau Stripe ditentukan oleh kelompok bola pertama yang masuk",
+		"Foul: cue masuk pocket, tidak menyentuh bola, atau kontak pertama bukan kelompok sendiri",
+		"Setelah foul, pemain berikutnya menempatkan cue ball dengan klik kiri",
+		"Masukkan semua bola kelompok sebelum bola 8; bola 8 terlalu awal berarti kalah"
+	};
+	for (int i = 0; i < 6; ++i) {
+		sf::Text line = makeText(font, instructions[i], 22, sf::Color(48, 65, 55));
+		placeText(line, 640.0f, 200.0f + 55.0f * i, Align::Center);
+		window.draw(line);
+	}
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 	backText.setFillColor(contains(backText.getGlobalBounds(), mouse) ? sf::Color(90, 90, 90) : TextColor);
 
-	window.draw(helpTitleText);
-	window.draw(aimHint);
-	window.draw(shotHint);
-	window.draw(playHint1);
-	window.draw(playHint2);
-	window.draw(playHint3);
-	window.draw(playHint4);
 	window.draw(backText);
 }
 

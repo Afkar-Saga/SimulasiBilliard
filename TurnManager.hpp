@@ -9,8 +9,9 @@ struct ShotResult {
     std::vector<BallType> pocketed;
     bool cuePocketed;
     bool cueHitObjectBall;
+    BallType cueFirstHitType;
 
-    ShotResult() : cuePocketed(false), cueHitObjectBall(false) {}
+    ShotResult() : cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue) {}
 };
 
 class TurnManager {
