@@ -6,6 +6,11 @@
 #include "Table.hpp"
 #include "Cushion.hpp"
 
+struct ChaosPocketEvent {
+	BallType ballType;
+	int playerId;
+};
+
 class PhysicsEngine {
 private:
     float friction;
@@ -15,8 +20,14 @@ private:
     bool cueHitObjectBall;
     BallType cueFirstHitType;
     std::vector<BallType> pocketedBalls;
+    bool chaosMode;
+	std::vector<ChaosPocketEvent> chaosPocketEvents;
+    bool isSpawnClear(sf::Vector2f pos, const std::vector<Ball>& balls, std::size_t ignoreIndex) const;
 public:
     PhysicsEngine(float fric, float rest, float tStep = 0.016f);
+
+	void setChaosMode(bool enabled);
+	bool isChaosMode() const;
 
     void applyFriction(Ball& ball, float dt);
     void resolveWallCollision(Ball& ball, const Table& table);
@@ -29,6 +40,8 @@ public:
     bool HasCueHitObjectBall() const;
     BallType GetCueFirstHitType() const;
     const std::vector<BallType>& getPocketedBalls() const;
+	const std::vector<ChaosPocketEvent>& getChaosPocketEvents() const;
+	void clearChaosPocketEvents();
     void resetShotEvents();
     void update(std::vector<Ball>& balls, const Table& table, float dt);
 };
