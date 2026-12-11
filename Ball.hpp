@@ -19,8 +19,11 @@ private:
     BallType type;
     bool isActive;
     sf::CircleShape shape;
+    float respawnTimer;
+    int ownerId;
+    int lastHitBy;
 public:
-    Ball(sf::Vector2f startPos, float r, BallType t);
+    Ball(sf::Vector2f startPos, float r, BallType t, int owner = -1);
     void update(float dt);
     void applyImpulse(sf::Vector2f impulse);
     void stop();
@@ -29,6 +32,14 @@ public:
     void respawn();
     void respawnAt(sf::Vector2f pos);
 
+    void startRespawnTimer(float delay);
+	bool updateRespawnTimer(float dt);
+	void setOwnerId(int id);
+	int getOwnerId() const;
+	void setLastHitBy(int playerId);
+	int getLastHitBy() const;
+
+	sf::Vector2f getStartPosition() const;
     sf::Vector2f getPosition() const;
     void setPosition(sf::Vector2f pos);
     sf::Vector2f getVelocity() const;
