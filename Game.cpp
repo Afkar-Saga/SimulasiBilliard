@@ -91,7 +91,7 @@ namespace {
 }
 
 Game::Game()
-	: window(sf::VideoMode(1280, 720), "SimulasiBilliard"),
+	: window(sf::VideoMode(1280, 720), "SimulasiBilliard", sf::Style::Default, sf::ContextSettings(0,0,8)),
 	currentState(AppState::MainMenu),
 	fontLoaded(loadSystemFont(font)),
 	table(TableCenter, TableSize),
@@ -514,15 +514,21 @@ void Game::drawBalls() {
 		if (!ball.getIsActive()) {
 			continue;
 		}
+		const sf::Vector2f position = ball.getPosition();
+		const float radius = ball.getRadius();
+
+		sf::CircleShape shadow(radius, 64);
+		shadow.setOrigin(radius, radius);
+		shadow.setFillColor(sf::Color(0, 0, 0, 65));
+		shadow.setPosition(position.x + 2.0f, position.y + 2.5f);
+		window.draw(shadow);
 
 		ball.draw(window);
 
-		const sf::Vector2f position = ball.getPosition();
-		const float radius = ball.getRadius();
 		const BallType type = ball.getType();
 
 		if (type == BallType::Solid || type == BallType::EightBall) {
-			sf::CircleShape fill(radius, 32);
+			sf::CircleShape fill(radius, 64); //Menyamakan jumlah segmen dengan lingkaran utama 
 			fill.setOrigin(radius, radius);
 			fill.setPosition(position);
 			fill.setFillColor(type == BallType::EightBall ? sf::Color(20, 20, 20) : BallPalette[(i - 1) % 7]);
@@ -543,7 +549,7 @@ void Game::drawBalls() {
 		}
 
 		if (fontLoaded && i >= 1) {
-			sf::CircleShape disc(radius * 0.58f, 24);
+			sf::CircleShape disc(radius * 0.58f, 64);
 			disc.setOrigin(disc.getRadius(), disc.getRadius());
 			disc.setPosition(position);
 			disc.setFillColor(sf::Color(250, 250, 245));
@@ -557,13 +563,19 @@ void Game::drawBalls() {
 			window.draw(number);
 		}
 
-		sf::CircleShape ring(radius, 32);
+		sf::CircleShape ring(radius, 64);
 		ring.setOrigin(radius, radius);
 		ring.setPosition(position);
 		ring.setFillColor(sf::Color::Transparent);
 		ring.setOutlineThickness(1.2f);
 		ring.setOutlineColor(sf::Color(40, 40, 40, 200));
 		window.draw(ring);
+
+		sf::CircleShape highlight(radius * 0.3f, 64);
+		highlight.setOrigin(highlight.getRadius(), highlight.getRadius());
+		highlight.setFillColor(sf::Color(255, 255, 255, 110));
+		highlight.setPosition(position.x - radius * 0.35f, position.y - radius * 0.35f);
+		window.draw(highlight);
 	}
 }
 
