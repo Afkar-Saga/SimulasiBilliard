@@ -6,6 +6,12 @@
 #include "Table.hpp"
 #include "Cushion.hpp"
 
+struct CollisionEvent { //Efek tumbukan bola dengan bola atau cushion
+    sf::Vector2f position;
+	float impactSpeed;
+	bool isCushionCollision;
+};
+
 struct ChaosPocketEvent {
 	BallType ballType;
 	int playerId;
@@ -20,6 +26,7 @@ private:
     bool cueHitObjectBall;
     BallType cueFirstHitType;
     std::vector<BallType> pocketedBalls;
+	std::vector<CollisionEvent> collisionEvents;
     bool chaosMode;
 	std::vector<ChaosPocketEvent> chaosPocketEvents;
     bool isSpawnClear(sf::Vector2f pos, const std::vector<Ball>& balls, std::size_t ignoreIndex) const;
@@ -40,7 +47,9 @@ public:
     bool HasCueHitObjectBall() const;
     BallType GetCueFirstHitType() const;
     const std::vector<BallType>& getPocketedBalls() const;
+	const std::vector<CollisionEvent>& getCollisionEvents() const;
 	const std::vector<ChaosPocketEvent>& getChaosPocketEvents() const;
+	void clearCollisionEvents();
 	void clearChaosPocketEvents();
     void resetShotEvents();
     void update(std::vector<Ball>& balls, const Table& table, float dt);
