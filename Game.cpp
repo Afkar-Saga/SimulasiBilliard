@@ -727,7 +727,7 @@ void Game::drawGameScene() {
 	const bool placing = gameState.isBallInHand() && !gameOver;
 
 	if (!gameOver && !placing && balls[0].getIsActive() && !anyBallMoving()) {
-		cueController.draw(window, balls[0]);
+		cueController.draw(window, balls[0], balls, table, Restitution);
 	}
 
 	drawHUD();
