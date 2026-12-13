@@ -2,7 +2,9 @@
 #define CUE_CONTROLLER_HPP
 
 #include <SFML/Graphics.hpp>
+#include <vector>
 #include "Ball.hpp"
+#include "Table.hpp"
 
 enum class CueState {
     Aiming,  
@@ -14,6 +16,9 @@ private:
     CueState state;
     float power;  
     float angle;  
+
+    void drawAimGuide(sf::RenderWindow& window, const Ball& cueBall,
+        const std::vector<Ball>& balls, const Table& table, float restitution) const;
 public:
     CueController();
 
@@ -30,7 +35,8 @@ public:
 
     void reset();
 
-    void draw(sf::RenderWindow& window, const Ball& cueBall) const;
+    void draw(sf::RenderWindow& window, const Ball& cueBall,
+        const std::vector<Ball>& balls, const Table& table, float restitution) const;
 
     CueState getState() const;
     bool isCharging() const;
