@@ -3,6 +3,7 @@
 namespace {
     const float KeyboardAimSpeed = 1.2f;
     const float FineAimFactor = 0.25f;
+    const float FastAimFactor = 2.5f;
 }
 
 InputHandler::InputHandler(CueController& controller) : cueController(controller) {
@@ -77,6 +78,39 @@ void InputHandler::updateKeyboardAim(float dt, const sf::RenderWindow& window) {
         speed *= FineAimFactor;
     }
 
+    cueController.rotateAim(turn * speed * dt);
+}
+
+void InputHandler::updateKeyboardAim(float dt, const sf::RenderWindow& window,
+    sf::Keyboard::Key leftKey, sf::Keyboard::Key rightKey) {
+	updateKeyboardAim(dt, window, leftKey, rightKey, false, false);
+}
+
+void InputHandler::updateKeyboardAim(float dt, const sf::RenderWindow& window,
+    sf::Keyboard::Key leftKey, sf::Keyboard::Key rightKey,
+    bool fineAim, bool fastAim) {
+    if (!window.hasFocus()) {
+        return;
+    }
+
+    float turn = 0.0f;
+    if (sf::Keyboard::isKeyPressed(leftKey)) {
+        turn -= 1.0f;
+    }
+    if (sf::Keyboard::isKeyPressed(rightKey)) {
+        turn += 1.0f;
+    }
+    if (turn == 0.0f) {
+        return;
+    }
+
+    float speed = KeyboardAimSpeed;
+    if (fineAim) {
+        speed *= FineAimFactor;
+    }
+    if (fastAim) {
+		speed *= FastAimFactor;
+	}
     cueController.rotateAim(turn * speed * dt);
 }
 

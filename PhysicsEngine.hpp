@@ -28,6 +28,10 @@ private:
     std::vector<BallType> pocketedBalls;
 	std::vector<CollisionEvent> collisionEvents;
     bool chaosMode;
+	bool chaosCueShotPending[2];
+	bool chaosCueHitObjectBall[2];
+	bool chaosCuePocketed[2];
+	BallType chaosCueFirstHitType[2];
 	std::vector<ChaosPocketEvent> chaosPocketEvents;
     bool isSpawnClear(sf::Vector2f pos, const std::vector<Ball>& balls, std::size_t ignoreIndex) const;
 public:
@@ -35,6 +39,11 @@ public:
 
 	void setChaosMode(bool enabled);
 	bool isChaosMode() const;
+	void beginChaosShot(int playerId);
+	void endChaosShot(int playerId);
+	bool hasChaosCueHitObjectBall(int playerId) const;
+	bool wasChaosCuePocketed(int playerId) const;
+	BallType getChaosCueFirstHitType(int playerId) const;
 
     void applyFriction(Ball& ball, float dt);
     void resolveWallCollision(Ball& ball, const Table& table);

@@ -2,14 +2,60 @@
 #include <cmath>
 #include <algorithm>
 
-PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue), chaosMode(false) {}
+PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue), chaosMode(false) {
+	for (int i = 0; i < 2; ++i) {
+		chaosCueShotPending[i] = false;
+		chaosCueHitObjectBall[i] = false;
+		chaosCuePocketed[i] = false;
+		chaosCueFirstHitType[i] = BallType::Cue;
+	}
+}
 
 void PhysicsEngine::setChaosMode(bool enabled) {
 	chaosMode = enabled;
+	for (int i = 0; i < 2; ++i) {
+		chaosCueShotPending[i] = false;
+		chaosCueHitObjectBall[i] = false;
+		chaosCuePocketed[i] = false;
+		chaosCueFirstHitType[i] = BallType::Cue;
+	}
 }
 
 bool PhysicsEngine::isChaosMode() const {
 	return chaosMode;
+}
+
+void PhysicsEngine::beginChaosShot(int playerId) {
+	const int index = playerId - 1;
+	if (index < 0 || index >= 2) {
+		return;
+	}
+	chaosCueShotPending[index] = true;
+	chaosCueHitObjectBall[index] = false;
+	chaosCuePocketed[index] = false;
+	chaosCueFirstHitType[index] = BallType::Cue;
+}
+
+void PhysicsEngine::endChaosShot(int playerId) {
+	const int index = playerId - 1;
+	if (index >= 0 && index < 2) {
+		chaosCueShotPending[index] = false;
+	}
+}
+
+bool PhysicsEngine::hasChaosCueHitObjectBall(int playerId) const {
+	const int index = playerId - 1;
+	return index >= 0 && index < 2 && chaosCueHitObjectBall[index];
+}
+
+bool PhysicsEngine::wasChaosCuePocketed(int playerId) const {
+	const int index = playerId - 1;
+	return index >= 0 && index < 2 && chaosCuePocketed[index];
+}
+
+BallType PhysicsEngine::getChaosCueFirstHitType(int playerId) const {
+	const int index = playerId - 1;
+	return index >= 0 && index < 2 ? chaosCueFirstHitType[index] : BallType::Cue;
 }
 
 bool PhysicsEngine::isSpawnClear(sf::Vector2f pos, const std::vector<Ball>& balls, std::size_t ignoreIndex) const {
@@ -93,11 +139,38 @@ void PhysicsEngine::resolveBallCollision(Ball& a, Ball& b) {
 		}
 
         if (velocityAlongNormal < 0.0f && (a.getType() == BallType::Cue) != (b.getType() == BallType::Cue)) {
-            cueHitObjectBall = true;
-            if (cueFirstHitType == BallType::Cue) {
-                cueFirstHitType = a.getType() == BallType::Cue ? b.getType() : a.getType();
+            const Ball& cueBall = a.getType() == BallType::Cue ? a : b;
+            const Ball& objectBall = a.getType() == BallType::Cue ? b : a;
+            if (!chaosMode) {
+                cueHitObjectBall = true;
+                if (cueFirstHitType == BallType::Cue) {
+                    cueFirstHitType = objectBall.getType();
+                }
             }
+			else {
+				const int playerIndex = cueBall.getOwnerId() - 1;
+				const sf::Vector2f cueVelocity = cueBall.getVelocity();
+				if (playerIndex >= 0 && playerIndex < 2 && chaosCueShotPending[playerIndex] &&
+					(cueVelocity.x * cueVelocity.x + cueVelocity.y * cueVelocity.y) > 0.01f &&
+					!chaosCueHitObjectBall[playerIndex]) {
+					chaosCueHitObjectBall[playerIndex] = true;
+					chaosCueFirstHitType[playerIndex] = objectBall.getType();
+				}
+			}
         }
+
+		if (chaosMode) {
+			const sf::Vector2f speedA = a.getVelocity();
+			const sf::Vector2f speedB = b.getVelocity();
+			if (a.getType() == BallType::Cue && b.getType() != BallType::Cue &&
+				speedA.x * speedA.x + speedA.y * speedA.y < 0.01f && b.getLastHitBy() != -1) {
+				a.setLastHitBy(b.getLastHitBy());
+			}
+			else if (b.getType() == BallType::Cue && a.getType() != BallType::Cue &&
+				speedB.x * speedB.x + speedB.y * speedB.y < 0.01f && a.getLastHitBy() != -1) {
+				b.setLastHitBy(a.getLastHitBy());
+			}
+		}
 
 		if (a.getLastHitBy() != -1 && b.getType() != BallType::Cue) {
 			b.setLastHitBy(a.getLastHitBy());
@@ -120,8 +193,19 @@ void PhysicsEngine::resolvePocketCollision(Ball& ball, const Table& table) {
             ball.setPocketed();
             pocketedBalls.push_back(ball.getType());
 			if (ball.getType() == BallType::Cue) {
-				cuePocketed = true;
+				if (!chaosMode) {
+					cuePocketed = true;
+				}
                 if (chaosMode) {
+					int hitterId = ball.getLastHitBy();
+					if (hitterId < 1 || hitterId > 2) {
+						hitterId = ball.getOwnerId();
+					}
+					const int playerIndex = hitterId - 1;
+					if (playerIndex >= 0 && playerIndex < 2) {
+						chaosCuePocketed[playerIndex] = true;
+					}
+					chaosPocketEvents.push_back({ BallType::Cue, hitterId });
                     ball.startRespawnTimer(1.5f);
                 }
 			}
@@ -236,4 +320,10 @@ void PhysicsEngine::resetShotEvents() {
     pocketedBalls.clear();
 	collisionEvents.clear();
 	chaosPocketEvents.clear();
+	for (int i = 0; i < 2; ++i) {
+		chaosCueShotPending[i] = false;
+		chaosCueHitObjectBall[i] = false;
+		chaosCuePocketed[i] = false;
+		chaosCueFirstHitType[i] = BallType::Cue;
+	}
 }

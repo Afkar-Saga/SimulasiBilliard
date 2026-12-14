@@ -58,10 +58,12 @@ void Ball::startRespawnTimer(float delay) {
 }
 
 bool Ball::updateRespawnTimer(float dt) {
-	if (isActive || respawnTimer <= 0.0f) {
+	if (isActive) {
 		return false;
 	}
-	respawnTimer -= dt;
+	if (respawnTimer > 0.0f) {
+		respawnTimer -= dt;
+	}
 	if (respawnTimer <= 0.0f) {
 		respawnTimer = 0.0f;
 		return true;

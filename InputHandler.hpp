@@ -20,6 +20,11 @@ public:
     void handleCueEvent(const sf::Event& event, const sf::RenderWindow& window, Ball& cueBall, bool canShoot);
 
     void updateKeyboardAim(float dt, const sf::RenderWindow& window);
+    void updateKeyboardAim(float dt, const sf::RenderWindow& window,
+        sf::Keyboard::Key leftKey, sf::Keyboard::Key rightKey);
+    void updateKeyboardAim(float dt, const sf::RenderWindow& window,
+        sf::Keyboard::Key leftKey, sf::Keyboard::Key rightKey,
+        bool fineAim, bool fastAim);
 
     PlacementInput handlePlacementEvent(const sf::Event& event, const sf::RenderWindow& window, sf::Vector2f& position);
 };
