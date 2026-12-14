@@ -1,7 +1,8 @@
 #include "Ball.hpp"
 
-Ball::Ball(sf::Vector2f startPos, float r, BallType t) : startPosition(startPos), position(startPos), radius(r), type(t), isActive(true) {
-    shape.setRadius(radius);
+Ball::Ball(sf::Vector2f startPos, float r, BallType t, int owner) : startPosition(startPos), position(startPos), radius(r), type(t), isActive(true), respawnTimer(0.0f), ownerId(owner), lastHitBy(owner) {
+	shape.setPointCount(64); //Memperkecil jumlah segmen untuk membuat lingkaran lebih halus
+	shape.setRadius(radius);
     shape.setOrigin(radius, radius);
     shape.setPosition(position);
 }
@@ -35,14 +36,60 @@ void Ball::setPocketed() {
 
 void Ball::respawn() {
 	isActive = true;
+	respawnTimer = 0.0f;
+	lastHitBy = ownerId;
 	stop();
 	position = startPosition;
+	shape.setPosition(position);
 }
 
 void Ball::respawnAt(sf::Vector2f pos) {
 	isActive = true;
+	respawnTimer = 0.0f;
+	lastHitBy = ownerId;
 	stop();
 	position = pos;
+	shape.setPosition(position);
+}
+
+void Ball::startRespawnTimer(float delay) {
+	setPocketed();
+	respawnTimer = delay;
+}
+
+bool Ball::updateRespawnTimer(float dt) {
+	if (isActive || respawnTimer <= 0.0f) {
+		return false;
+	}
+	respawnTimer -= dt;
+	if (respawnTimer <= 0.0f) {
+		respawnTimer = 0.0f;
+		return true;
+	}
+	return false;
+}
+
+void Ball::setOwnerId(int id) {
+	ownerId = id;
+	if (type == BallType::Cue) {
+		lastHitBy = id;
+	}
+}
+
+int Ball::getOwnerId() const {
+	return ownerId;
+}
+
+void Ball::setLastHitBy(int playerId) {
+	lastHitBy = playerId;
+}
+
+int Ball::getLastHitBy() const {
+	return lastHitBy;
+}
+
+sf::Vector2f Ball::getStartPosition() const {
+	return startPosition;
 }
 
 sf::Vector2f Ball::getPosition() const {

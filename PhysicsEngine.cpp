@@ -2,7 +2,30 @@
 #include <cmath>
 #include <algorithm>
 
-PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue) {}
+PhysicsEngine::PhysicsEngine(float fric, float rest, float tStep) : friction(fric), restitution(rest), timeStep(tStep), cuePocketed(false), cueHitObjectBall(false), cueFirstHitType(BallType::Cue), chaosMode(false) {}
+
+void PhysicsEngine::setChaosMode(bool enabled) {
+	chaosMode = enabled;
+}
+
+bool PhysicsEngine::isChaosMode() const {
+	return chaosMode;
+}
+
+bool PhysicsEngine::isSpawnClear(sf::Vector2f pos, const std::vector<Ball>& balls, std::size_t ignoreIndex) const {
+    const float spawnRadius = balls[ignoreIndex].getRadius();
+	for (std::size_t i = 0; i < balls.size(); i++) {
+		if (i == ignoreIndex || !balls[i].getIsActive()) {
+			continue;
+		}
+		sf::Vector2f delta = balls[i].getPosition() - pos;
+		float minDistance = spawnRadius + balls[i].getRadius() + 2.0f;
+		if (sqrt(delta.x * delta.x + delta.y * delta.y) < minDistance) {
+			return false;
+		}
+	}
+	return true;
+}
 
 void PhysicsEngine::applyFriction(Ball& ball, float dt) {
     sf::Vector2f vel = ball.getVelocity();
@@ -63,12 +86,25 @@ void PhysicsEngine::resolveBallCollision(Ball& a, Ball& b) {
             return;
         }
 
+		sf::Vector2f hitPoint = (a.getPosition() + b.getPosition()) * 0.5f; //Efek tumbukan bola dengan bola
+		float impactSpeed = std::abs(velocityAlongNormal);
+		if (impactSpeed > 15.0f) {
+			collisionEvents.push_back({ hitPoint, impactSpeed, false });
+		}
+
         if (velocityAlongNormal < 0.0f && (a.getType() == BallType::Cue) != (b.getType() == BallType::Cue)) {
             cueHitObjectBall = true;
             if (cueFirstHitType == BallType::Cue) {
                 cueFirstHitType = a.getType() == BallType::Cue ? b.getType() : a.getType();
             }
         }
+
+		if (a.getLastHitBy() != -1 && b.getType() != BallType::Cue) {
+			b.setLastHitBy(a.getLastHitBy());
+		}
+        else if (b.getLastHitBy() != -1 && a.getType() != BallType::Cue) {
+			a.setLastHitBy(b.getLastHitBy());
+		}
 
         float impulse = -(1 + restitution) * velocityAlongNormal;
         impulse /= 2.f;
@@ -85,6 +121,13 @@ void PhysicsEngine::resolvePocketCollision(Ball& ball, const Table& table) {
             pocketedBalls.push_back(ball.getType());
 			if (ball.getType() == BallType::Cue) {
 				cuePocketed = true;
+                if (chaosMode) {
+                    ball.startRespawnTimer(1.5f);
+                }
+			}
+			else if (chaosMode) {
+				ChaosPocketEvent event{ ball.getType(), ball.getLastHitBy() };
+				chaosPocketEvents.push_back(event);
 			}
 			break;
         }
@@ -97,7 +140,16 @@ void PhysicsEngine::resolveCushionCollision(Ball& ball, const Table& table) {
     }
     const auto& cushions = table.getCushions();
     for (const auto& cushion : cushions) {
+		sf::Vector2f velocityBefore = ball.getVelocity(); //Efek tumbukan bola dengan cushion
         cushion.resolveCollision(ball);
+		sf::Vector2f velocityAfter = ball.getVelocity();
+
+		sf::Vector2f deltaV = velocityAfter - velocityBefore;
+		float impactSpeed = sqrt(deltaV.x * deltaV.x + deltaV.y * deltaV.y);
+
+		if (impactSpeed > 15.0f) {
+			collisionEvents.push_back({ ball.getPosition(), impactSpeed, true });
+		}
     }
 }
 
@@ -124,6 +176,11 @@ void PhysicsEngine::resetCuePocketed() {
 void PhysicsEngine::update(std::vector<Ball>& balls, const Table& table, float dt) {
     for (size_t i = 0; i < balls.size(); i++) {
         if (!balls[i].getIsActive()) {
+            if (chaosMode && balls[i].getType() == BallType::Cue) {
+				if (balls[i].updateRespawnTimer(dt) && isSpawnClear(balls[i].getStartPosition(), balls, i)) {
+					balls[i].respawn();
+				}
+            }
             continue;
         }
         applyFriction(balls[i], dt);
@@ -156,9 +213,27 @@ const std::vector<BallType>& PhysicsEngine::getPocketedBalls() const {
     return pocketedBalls;
 }
 
+const std::vector<CollisionEvent>& PhysicsEngine::getCollisionEvents() const {
+	return collisionEvents;
+}
+
+const std::vector<ChaosPocketEvent>& PhysicsEngine::getChaosPocketEvents() const {
+	return chaosPocketEvents;
+}
+
+void PhysicsEngine::clearCollisionEvents() {
+	collisionEvents.clear();
+}
+
+void PhysicsEngine::clearChaosPocketEvents() {
+	chaosPocketEvents.clear();
+}
+
 void PhysicsEngine::resetShotEvents() {
     cuePocketed = false;
     cueHitObjectBall = false;
     cueFirstHitType = BallType::Cue;
     pocketedBalls.clear();
+	collisionEvents.clear();
+	chaosPocketEvents.clear();
 }

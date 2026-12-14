@@ -76,5 +76,11 @@ void Cushion::resolveCollision(Ball& ball) const {
 }
 
 void Cushion::draw(sf::RenderWindow& window) const {
+    auto shadow = cushionShape; 
+    shadow.move(2.5f, 2.5f);
+    shadow.setFillColor(sf::Color(0, 0, 0, 50));
+    shadow.setOutlineThickness(0.0f);
+    window.draw(shadow);
+
     window.draw(cushionShape);
 }
