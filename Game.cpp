@@ -2,6 +2,8 @@
 #include "Cushion.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -32,6 +34,7 @@ namespace {
 	const float Friction = 220.0f;
 	const float Restitution = 0.85f;
 	const float PhysicsStep = 1.0f / 240.0f;
+	const float ChaosFoulPenalty = 5.0f;
 
 	const float PowerBarWidth = 400.0f;
 	const float PowerBarHeight = 18.0f;
@@ -97,8 +100,19 @@ Game::Game()
 	table(TableCenter, TableSize),
 	physics(Friction, Restitution),
 	inputHandler(cueController),
+	playerTwoInputHandler(playerTwoCueController),
 	turnManager(gameState),
-	shotInProgress(false) {
+	gameMode(GameMode::Classic),
+	shotInProgress(false),
+	chaosFoulCooldowns{ 0.0f, 0.0f } {
+	chaosShotPending[0] = false;
+	chaosShotPending[1] = false;
+	chaosPlayerLocked[0] = false;
+	chaosPlayerLocked[1] = false;
+	chaosFoulCommitted[0] = false;
+	chaosFoulCommitted[1] = false;
+	chaosScoredThisShot[0] = false;
+	chaosScoredThisShot[1] = false;
 	window.setVerticalSyncEnabled(true);
 	window.setKeyRepeatEnabled(false);
 	setupMenuText();
@@ -143,17 +157,23 @@ void Game::setupMenuText() {
 	startText.setFillColor(TextColor);
 	centerText(startText, 640.0f, 337.0f);
 
+	chaosText.setFont(font);
+	chaosText.setString("Mode Chaos");
+	chaosText.setCharacterSize(42);
+	chaosText.setFillColor(TextColor);
+	centerText(chaosText, 640.0f, 420.0f);
+
 	instructionsText.setFont(font);
 	instructionsText.setString("Petunjuk");
 	instructionsText.setCharacterSize(42);
 	instructionsText.setFillColor(TextColor);
-	centerText(instructionsText, 640.0f, 420.0f);
+	centerText(instructionsText, 640.0f, 503.0f);
 
 	exitText.setFont(font);
 	exitText.setString("Keluar");
 	exitText.setCharacterSize(42);
 	exitText.setFillColor(TextColor);
-	centerText(exitText, 640.0f, 503.0f);
+	centerText(exitText, 640.0f, 586.0f);
 
 	helpTitleText.setFont(font);
 	helpTitleText.setString("Petunjuk");
@@ -226,6 +246,47 @@ void Game::setupBalls() {
 	const float centerY = area.top + area.height / 2.0f;
 
 	balls.clear();
+	if (gameMode == GameMode::ChaosNoTurn) {
+		balls.reserve(17);
+		const sf::Vector2f playerOneCue(area.left + area.width * 0.20f, centerY + 62.0f);
+		const sf::Vector2f playerTwoCue(area.left + area.width * 0.80f, centerY - 62.0f);
+		balls.push_back(Ball(playerOneCue, BallRadius, BallType::Cue, 1));
+		balls.push_back(Ball(playerTwoCue, BallRadius, BallType::Cue, 2));
+
+		const float spacing = BallRadius * 2.0f + RackGap;
+		const float rowStep = spacing * 0.8660254f;
+		const float apexX = area.left + area.width * 0.5f - 2.0f * rowStep;
+		sf::Vector2f slots[15];
+		int slot = 0;
+		for (int row = 0; row < 5; ++row) {
+			for (int k = 0; k <= row; ++k) {
+				slots[slot++] = sf::Vector2f(
+					apexX + static_cast<float>(row) * rowStep,
+					centerY + (static_cast<float>(k) - static_cast<float>(row) / 2.0f) * spacing);
+			}
+		}
+
+		sf::Vector2f positionOfNumber[16];
+		for (int s = 0; s < 15; ++s) {
+			positionOfNumber[RackLayout[s]] = slots[s];
+		}
+		for (int number = 1; number <= 15; ++number) {
+			BallType type = BallType::Solid;
+			if (number == 8) {
+				type = BallType::EightBall;
+			}
+			else if (number > 8) {
+				type = BallType::Striped;
+			}
+			balls.push_back(Ball(positionOfNumber[number], BallRadius, type));
+		}
+		cueController.reset();
+		playerTwoCueController.reset();
+		cueController.aimAtPoint(playerOneCue, playerOneCue + sf::Vector2f(100.0f, 0.0f));
+		playerTwoCueController.aimAtPoint(playerTwoCue, playerTwoCue - sf::Vector2f(100.0f, 0.0f));
+		return;
+	}
+
 	balls.reserve(16);
 
 	balls.push_back(Ball(
@@ -265,13 +326,174 @@ void Game::setupBalls() {
 	}
 }
 
-void Game::startGame() {
+void Game::startGame(GameMode mode) {
+	gameMode = mode;
 	gameState.reset();
+	gameState.setBallInHand(false);
 	physics.resetShotEvents();
+	physics.setChaosMode(gameMode == GameMode::ChaosNoTurn);
 	shotInProgress = false;
+	chaosFoulCooldowns[0] = 0.0f;
+	chaosFoulCooldowns[1] = 0.0f;
+	chaosShotPending[0] = false;
+	chaosShotPending[1] = false;
+	chaosPlayerLocked[0] = false;
+	chaosPlayerLocked[1] = false;
+	chaosFoulCommitted[0] = false;
+	chaosFoulCommitted[1] = false;
+	chaosScoredThisShot[0] = false;
+	chaosScoredThisShot[1] = false;
 	setupBalls();
 	cueController.reset();
+	playerTwoCueController.reset();
+	if (gameMode == GameMode::ChaosNoTurn && balls.size() > 1) {
+		cueController.aimAtPoint(balls[0].getPosition(), balls[0].getPosition() + sf::Vector2f(100.0f, 0.0f));
+		playerTwoCueController.aimAtPoint(balls[1].getPosition(), balls[1].getPosition() - sf::Vector2f(100.0f, 0.0f));
+	}
 	currentState = AppState::Playing;
+}
+
+Ball* Game::getChaosCueBall(int playerId) {
+	for (std::size_t i = 0; i < balls.size(); ++i) {
+		if (balls[i].getType() == BallType::Cue && balls[i].getOwnerId() == playerId) {
+			return &balls[i];
+		}
+	}
+	return nullptr;
+}
+
+bool Game::canChaosPlayerShoot(int playerIndex) const {
+	if (gameMode != GameMode::ChaosNoTurn || gameState.isGameOver() ||
+		gameState.isBallInHand() || playerIndex < 0 || playerIndex > 1 ||
+		chaosFoulCooldowns[playerIndex] > 0.0f || chaosShotPending[playerIndex] ||
+		chaosPlayerLocked[playerIndex]) {
+		return false;
+	}
+
+	const int playerId = playerIndex + 1;
+	for (std::size_t i = 0; i < balls.size(); ++i) {
+		if (balls[i].getType() == BallType::Cue && balls[i].getOwnerId() == playerId) {
+			const sf::Vector2f velocity = balls[i].getVelocity();
+			return balls[i].getIsActive() && velocity.x * velocity.x + velocity.y * velocity.y <= 0.01f;
+		}
+	}
+	return false;
+}
+
+void Game::handleChaosInput(const sf::Event& event) {
+	if (event.type == sf::Event::LostFocus) {
+		cueController.cancelCharge();
+		playerTwoCueController.cancelCharge();
+		return;
+	}
+	if (event.type != sf::Event::KeyPressed && event.type != sf::Event::KeyReleased) {
+		return;
+	}
+
+	int playerIndex = -1;
+	sf::Keyboard::Key shotKey = sf::Keyboard::Unknown;
+	if (event.key.code == sf::Keyboard::Space) {
+		playerIndex = 0;
+		shotKey = sf::Keyboard::Space;
+	}
+	else if (event.key.code == sf::Keyboard::Return) {
+		playerIndex = 1;
+		shotKey = sf::Keyboard::Return;
+	}
+	if (playerIndex < 0 || event.key.code != shotKey) {
+		return;
+	}
+
+	CueController& controller = playerIndex == 0 ? cueController : playerTwoCueController;
+	Ball* cueBall = getChaosCueBall(playerIndex + 1);
+	if (!cueBall) {
+		return;
+	}
+
+	if (event.type == sf::Event::KeyPressed) {
+		if (canChaosPlayerShoot(playerIndex)) {
+			controller.beginCharge();
+		}
+		return;
+	}
+
+	if (!canChaosPlayerShoot(playerIndex)) {
+		controller.cancelCharge();
+		return;
+	}
+	if (controller.release(*cueBall)) {
+		cueBall->setLastHitBy(playerIndex + 1);
+		physics.beginChaosShot(playerIndex + 1);
+		chaosShotPending[playerIndex] = true;
+		chaosPlayerLocked[playerIndex] = true;
+		chaosFoulCommitted[playerIndex] = false;
+		chaosScoredThisShot[playerIndex] = false;
+	}
+}
+
+bool Game::isChaosWrongFirstContact(int playerIndex) const {
+	const Player& player = gameState.getPlayer(playerIndex);
+	if (!player.hasGroup() || !physics.hasChaosCueHitObjectBall(playerIndex + 1)) {
+		return false;
+	}
+	const BallType first = physics.getChaosCueFirstHitType(playerIndex + 1);
+	if (player.hasClearedGroup() && first == BallType::EightBall) return false;
+	return player.getGroup() == BallGroup::Solid ? first != BallType::Solid : first != BallType::Striped;
+}
+
+void Game::commitChaosFoul(int playerIndex, const std::string& reason) {
+	if (playerIndex < 0 || playerIndex > 1 || chaosFoulCommitted[playerIndex]) return;
+	chaosFoulCommitted[playerIndex] = true;
+	chaosShotPending[playerIndex] = false;
+	chaosFoulCooldowns[playerIndex] = ChaosFoulPenalty;
+	physics.endChaosShot(playerIndex + 1);
+	gameState.setMessage(gameState.getPlayer(playerIndex).getName() + " melakukan foul (" + reason + "). Tunggu 5 detik.");
+}
+
+void Game::finishChaosPlayerShot(int playerIndex) {
+	if (playerIndex < 0 || playerIndex > 1 || !chaosShotPending[playerIndex]) return;
+	if (physics.wasChaosCuePocketed(playerIndex + 1)) commitChaosFoul(playerIndex, "cue masuk pocket");
+	else if (!physics.hasChaosCueHitObjectBall(playerIndex + 1)) commitChaosFoul(playerIndex, "tidak menyentuh bola");
+	else if (isChaosWrongFirstContact(playerIndex)) commitChaosFoul(playerIndex, "kontak pertama salah");
+	else {
+		chaosShotPending[playerIndex] = false;
+		physics.endChaosShot(playerIndex + 1);
+		if (!chaosScoredThisShot[playerIndex]) gameState.setMessage(gameState.getPlayer(playerIndex).getName() + " selesai menembak. Kedua pemain bebas menembak.");
+	}
+}
+
+void Game::processChaosPocketEvents() {
+	const std::vector<ChaosPocketEvent> events = physics.getChaosPocketEvents();
+	physics.clearChaosPocketEvents();
+	for (std::size_t i = 0; i < events.size() && !gameState.isGameOver(); ++i) {
+		const ChaosPocketEvent& event = events[i];
+		int actor = event.playerId - 1;
+		if (actor < 0 || actor > 1) actor = 0;
+		if (event.ballType == BallType::Cue) {
+			commitChaosFoul(actor, "cue masuk pocket");
+			continue;
+		}
+		Player& shooter = gameState.getPlayer(actor);
+		Player& opponent = gameState.getPlayer(1 - actor);
+		if (event.ballType == BallType::EightBall) {
+			const bool legal = shooter.hasClearedGroup() && !chaosFoulCommitted[actor] &&
+				physics.hasChaosCueHitObjectBall(actor + 1) && !isChaosWrongFirstContact(actor) &&
+				!physics.wasChaosCuePocketed(actor + 1);
+			const int winner = legal ? actor : 1 - actor;
+			gameState.setWinner(winner);
+			gameState.setMessage(legal ? shooter.getName() + " memasukkan bola 8 secara sah dan menang!" :
+				shooter.getName() + " memasukkan bola 8 secara tidak sah. " + opponent.getName() + " menang!");
+			break;
+		}
+		const BallGroup group = event.ballType == BallType::Solid ? BallGroup::Solid : BallGroup::Striped;
+		if (!shooter.hasGroup()) {
+			shooter.setGroup(group);
+			opponent.setGroup(group == BallGroup::Solid ? BallGroup::Striped : BallGroup::Solid);
+		}
+		Player& owner = shooter.getGroup() == group ? shooter : opponent;
+		owner.addPocketed();
+		if (owner.getId() == shooter.getId()) chaosScoredThisShot[actor] = true;
+	}
 }
 
 bool Game::anyBallMoving() const {
@@ -397,13 +619,16 @@ void Game::processEvents() {
 				sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
 
 			if (currentState == AppState::MainMenu) {
-				if (sf::FloatRect(500.0f, 322.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
-					startGame();
+				if (sf::FloatRect(500.0f, 323.0f, 280.0f, 58.0f).contains(mousePosition.x, mousePosition.y)) {
+					startGame(GameMode::Classic);
 				}
-				else if (sf::FloatRect(500.0f, 405.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
+				else if (sf::FloatRect(500.0f, 406.0f, 280.0f, 58.0f).contains(mousePosition.x, mousePosition.y)) {
+					startGame(GameMode::ChaosNoTurn);
+				}
+				else if (sf::FloatRect(500.0f, 489.0f, 280.0f, 58.0f).contains(mousePosition.x, mousePosition.y)) {
 					currentState = AppState::Instructions;
 				}
-				else if (sf::FloatRect(500.0f, 488.0f, 280.0f, 68.0f).contains(mousePosition.x, mousePosition.y)) {
+				else if (sf::FloatRect(500.0f, 572.0f, 280.0f, 58.0f).contains(mousePosition.x, mousePosition.y)) {
 					window.close();
 				}
 			}
@@ -416,19 +641,22 @@ void Game::processEvents() {
 		if (wasPlaying && currentState == AppState::Playing && !balls.empty()) {
 			if (gameState.isGameOver()) {
 				if (event.type == sf::Event::KeyPressed && event.key.code == sf::Keyboard::Return) {
-					startGame();
+					startGame(gameMode);
 				}
 				else if (event.type == sf::Event::MouseButtonPressed &&
 					event.mouseButton.button == sf::Mouse::Left) {
 					const sf::Vector2f mouse = window.mapPixelToCoords(
 						sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
 					if (sf::FloatRect(390.0f, 475.0f, 220.0f, 58.0f).contains(mouse.x, mouse.y)) {
-						startGame();
+						startGame(gameMode);
 					}
 					else if (sf::FloatRect(630.0f, 475.0f, 260.0f, 58.0f).contains(mouse.x, mouse.y)) {
 						currentState = AppState::MainMenu;
 					}
 				}
+			}
+			else if (gameMode == GameMode::ChaosNoTurn) {
+				handleChaosInput(event);
 			}
 			else if (gameState.isBallInHand()) {
 				handlePlacementEvent(event);
@@ -442,11 +670,52 @@ void Game::processEvents() {
 }
 
 void Game::update(float deltaTime) {
+	if (gameMode == GameMode::ChaosNoTurn) {
+		for (int i = 0; i < 2; ++i) {
+			chaosFoulCooldowns[i] = std::max(0.0f, chaosFoulCooldowns[i] - deltaTime);
+		}
+	}
+
 	if (currentState != AppState::Playing || balls.empty()) {
 		return;
 	}
 
 	if (gameState.isGameOver() || gameState.isBallInHand()) {
+		return;
+	}
+
+	if (gameMode == GameMode::ChaosNoTurn) {
+		const int steps = static_cast<int>(std::ceil(deltaTime / PhysicsStep));
+		if (steps > 0) {
+			const float step = deltaTime / static_cast<float>(steps);
+			for (int i = 0; i < steps; ++i) {
+				physics.update(balls, table, step);
+				processChaosPocketEvents();
+				if (gameState.isGameOver()) break;
+			}
+		}
+		for (int i = 0; i < 2 && !gameState.isGameOver(); ++i) {
+			Ball* cue = getChaosCueBall(i + 1);
+			if (chaosShotPending[i] && (!cue || !cue->getIsActive() ||
+				cue->getVelocity().x * cue->getVelocity().x + cue->getVelocity().y * cue->getVelocity().y <= 0.01f)) {
+				finishChaosPlayerShot(i);
+			}
+		}
+		if (!anyBallMoving()) {
+			for (int i = 0; i < 2; ++i) {
+				chaosPlayerLocked[i] = false;
+				chaosFoulCommitted[i] = false;
+				chaosScoredThisShot[i] = false;
+			}
+		}
+		inputHandler.updateKeyboardAim(deltaTime, window, sf::Keyboard::A, sf::Keyboard::D,
+			sf::Keyboard::isKeyPressed(sf::Keyboard::LShift),
+			sf::Keyboard::isKeyPressed(sf::Keyboard::LControl));
+		playerTwoInputHandler.updateKeyboardAim(deltaTime, window, sf::Keyboard::Left, sf::Keyboard::Right,
+			sf::Keyboard::isKeyPressed(sf::Keyboard::RShift),
+			sf::Keyboard::isKeyPressed(sf::Keyboard::RControl));
+		cueController.update(deltaTime);
+		playerTwoCueController.update(deltaTime);
 		return;
 	}
 
@@ -482,28 +751,30 @@ void Game::drawMenu() {
 
 	const sf::Vector2f mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
 
-	const sf::FloatRect buttonBounds[3] = {
-		sf::FloatRect(500.0f, 322.0f, 280.0f, 68.0f),
-		sf::FloatRect(500.0f, 405.0f, 280.0f, 68.0f),
-		sf::FloatRect(500.0f, 488.0f, 280.0f, 68.0f)
+	const sf::FloatRect buttonBounds[4] = {
+		sf::FloatRect(500.0f, 323.0f, 280.0f, 58.0f),
+		sf::FloatRect(500.0f, 406.0f, 280.0f, 58.0f),
+		sf::FloatRect(500.0f, 489.0f, 280.0f, 58.0f),
+		sf::FloatRect(500.0f, 572.0f, 280.0f, 58.0f)
 	};
-	sf::Text* labels[3] = { &startText, &instructionsText, &exitText };
-	for (int i = 0; i < 3; ++i) {
+	sf::Text* labels[4] = { &startText, &chaosText, &instructionsText, &exitText };
+	for (int i = 0; i < 4; ++i) {
 		const bool hovered = contains(buttonBounds[i], mouse);
 		sf::RectangleShape button(sf::Vector2f(buttonBounds[i].width, buttonBounds[i].height));
 		button.setPosition(buttonBounds[i].left, buttonBounds[i].top);
-		button.setFillColor(i == 0
+		button.setFillColor(i == 0 || i == 1
 			? (hovered ? sf::Color(35, 119, 78) : sf::Color(27, 99, 64))
 			: (hovered ? sf::Color(226, 235, 229) : sf::Color(239, 244, 240)));
 		button.setOutlineThickness(1.0f);
-		button.setOutlineColor(i == 0 ? sf::Color(19, 76, 49) : sf::Color(199, 212, 203));
+		button.setOutlineColor(i == 0 || i == 1 ? sf::Color(19, 76, 49) : sf::Color(199, 212, 203));
 		window.draw(button);
-		labels[i]->setFillColor(i == 0 ? sf::Color::White : sf::Color(35, 65, 49));
+		labels[i]->setFillColor(i == 0 || i == 1 ? sf::Color::White : sf::Color(35, 65, 49));
 	}
 
 	window.draw(titleText);
 	window.draw(groupText);
 	window.draw(startText);
+	window.draw(chaosText);
 	window.draw(instructionsText);
 	window.draw(exitText);
 }
@@ -526,17 +797,19 @@ void Game::drawBalls() {
 		ball.draw(window);
 
 		const BallType type = ball.getType();
+		const std::size_t modeOffset = gameMode == GameMode::ChaosNoTurn ? 1 : 0;
+		const std::size_t ballNumber = i >= modeOffset ? i - modeOffset : 0;
 
 		if (type == BallType::Solid || type == BallType::EightBall) {
 			sf::CircleShape fill(radius, 64); //Menyamakan jumlah segmen dengan lingkaran utama 
 			fill.setOrigin(radius, radius);
 			fill.setPosition(position);
-			fill.setFillColor(type == BallType::EightBall ? sf::Color(20, 20, 20) : BallPalette[(i - 1) % 7]);
+			fill.setFillColor(type == BallType::EightBall ? sf::Color(20, 20, 20) : BallPalette[(ballNumber - 1) % 7]);
 			window.draw(fill);
 		}
 		else if (type == BallType::Striped) {
 			sf::VertexArray band(sf::TriangleStrip);
-			const sf::Color color = BallPalette[(i - 9) % 7];
+			const sf::Color color = BallPalette[(ballNumber - 9) % 7];
 			const int steps = 16;
 			for (int s = 0; s <= steps; ++s) {
 				const float x = -radius + 2.0f * radius * static_cast<float>(s) / static_cast<float>(steps);
@@ -548,14 +821,22 @@ void Game::drawBalls() {
 			window.draw(band);
 		}
 
-		if (fontLoaded && i >= 1) {
+		if (type == BallType::Cue && gameMode == GameMode::ChaosNoTurn) {
+			sf::CircleShape cueColor(radius, 64);
+			cueColor.setOrigin(radius, radius);
+			cueColor.setPosition(position);
+			cueColor.setFillColor(ball.getOwnerId() == 2 ? sf::Color(180, 220, 255) : sf::Color(250, 250, 245));
+			window.draw(cueColor);
+		}
+
+		if (fontLoaded && type != BallType::Cue) {
 			sf::CircleShape disc(radius * 0.58f, 64);
 			disc.setOrigin(disc.getRadius(), disc.getRadius());
 			disc.setPosition(position);
 			disc.setFillColor(sf::Color(250, 250, 245));
 			window.draw(disc);
 
-			sf::Text number = makeText(font, std::to_string(i), 11, TextColor);
+			sf::Text number = makeText(font, std::to_string(ballNumber), 11, TextColor);
 			const sf::FloatRect numberBounds = number.getLocalBounds();
 			number.setOrigin(std::floor(numberBounds.left + numberBounds.width / 2.0f),
 				std::floor(numberBounds.top + numberBounds.height / 2.0f));
@@ -581,6 +862,10 @@ void Game::drawBalls() {
 
 void Game::drawHUD() {
 	if (!fontLoaded) {
+		return;
+	}
+	if (gameMode == GameMode::ChaosNoTurn) {
+		drawChaosHUD();
 		return;
 	}
 
@@ -642,6 +927,105 @@ void Game::drawHUD() {
 		sf::Text message = makeText(font, gameState.getMessage(), 18, sf::Color(40, 40, 40));
 		placeText(message, 640.0f, 690.0f, Align::Center);
 		window.draw(message);
+	}
+}
+
+void Game::drawChaosHUD() {
+	const sf::FloatRect area = table.getPlayArea();
+	const float panelWidth = 300.0f;
+	const float panelHeight = 86.0f;
+	const float panelY = 8.0f;
+
+	for (int playerIndex = 0; playerIndex < 2; ++playerIndex) {
+		const float panelX = playerIndex == 0 ? area.left + 6.0f : area.left + area.width - panelWidth - 6.0f;
+		const Player& player = gameState.getPlayer(playerIndex);
+		const BallType groupBall = player.getGroup() == BallGroup::Solid ? BallType::Solid : BallType::Striped;
+		const int remaining = player.hasGroup() ? countActive(balls, groupBall) : 7;
+
+		sf::RectangleShape panel(sf::Vector2f(panelWidth, panelHeight));
+		panel.setPosition(panelX, panelY);
+		panel.setFillColor(sf::Color(245, 247, 245, 235));
+		panel.setOutlineThickness(2.0f);
+		panel.setOutlineColor(playerIndex == 0 ? sf::Color(46, 110, 185) : sf::Color(190, 112, 54));
+		window.draw(panel);
+
+		sf::Text name = makeText(font, player.getName(), 19, TextColor, true);
+		placeText(name, panelX + 12.0f, panelY + 6.0f, Align::Left);
+		window.draw(name);
+
+		std::string groupText = player.hasGroup()
+			? std::string(player.getGroup() == BallGroup::Solid ? "Solid" : "Stripe") + " tersisa: " + std::to_string(remaining)
+			: "Kelompok belum ditentukan";
+		sf::Text group = makeText(font, groupText, 16, MutedColor);
+		placeText(group, panelX + 12.0f, panelY + 30.0f, Align::Left);
+		window.draw(group);
+
+		std::string status;
+		if (chaosFoulCooldowns[playerIndex] > 0.0f) {
+			std::ostringstream countdown;
+			countdown << std::fixed << std::setprecision(1) << chaosFoulCooldowns[playerIndex];
+			status = "Foul - tunggu " + countdown.str() + " dtk";
+		}
+		else {
+			Ball* cueBall = getChaosCueBall(playerIndex + 1);
+			const sf::Vector2f velocity = cueBall ? cueBall->getVelocity() : sf::Vector2f();
+			status = !cueBall || !cueBall->getIsActive() ? "Cue ball kembali ke meja" :
+				chaosShotPending[playerIndex] ? "Pukulan berjalan" :
+				(velocity.x * velocity.x + velocity.y * velocity.y > 0.01f) ? "Cue ball bergerak" : "Siap menembak";
+		}
+		sf::Text statusText = makeText(font, status, 16,
+			chaosFoulCooldowns[playerIndex] > 0.0f ? sf::Color(180, 45, 40) : sf::Color(40, 100, 65), true);
+		placeText(statusText, panelX + 12.0f, panelY + 57.0f, Align::Left);
+		window.draw(statusText);
+	}
+
+	sf::Text modeLabel = makeText(font, "CHAOS / NO-TURN", 20, MutedColor, true);
+	placeText(modeLabel, 640.0f, 25.0f, Align::Center);
+	window.draw(modeLabel);
+
+	if (!gameState.getMessage().empty()) {
+		sf::RectangleShape messagePanel(sf::Vector2f(1000.0f, 32.0f));
+		messagePanel.setPosition(140.0f, 601.0f);
+		messagePanel.setFillColor(sf::Color(22, 48, 37, 238));
+		messagePanel.setOutlineThickness(1.0f);
+		messagePanel.setOutlineColor(sf::Color(207, 220, 211));
+		window.draw(messagePanel);
+
+		sf::Text message = makeText(font, gameState.getMessage(), 16, sf::Color::White);
+		placeText(message, 640.0f, 607.0f, Align::Center);
+		window.draw(message);
+	}
+}
+
+void Game::drawChaosPowerBars() {
+	const float barWidth = 300.0f;
+	const float barHeight = 14.0f;
+	const float barY = 674.0f;
+	const float positions[2] = { 320.0f, 660.0f };
+	const float powers[2] = { cueController.getPower(), playerTwoCueController.getPower() };
+	const char* labels[2] = { "P1  A/D + tahan Space", "P2  Left/Right + tahan Enter" };
+	const sf::Color colors[2] = { sf::Color(46, 110, 185), sf::Color(210, 128, 54) };
+
+	for (int playerIndex = 0; playerIndex < 2; ++playerIndex) {
+		if (fontLoaded) {
+			sf::Text label = makeText(font, labels[playerIndex], 17, TextColor, true);
+			placeText(label, positions[playerIndex] + barWidth / 2.0f, 638.0f, Align::Center);
+			window.draw(label);
+		}
+
+		sf::RectangleShape background(sf::Vector2f(barWidth, barHeight));
+		background.setPosition(positions[playerIndex], barY);
+		background.setFillColor(sf::Color(225, 229, 226));
+		background.setOutlineThickness(1.0f);
+		background.setOutlineColor(sf::Color(80, 90, 84));
+		window.draw(background);
+
+		if (powers[playerIndex] > 0.0f) {
+			sf::RectangleShape fill(sf::Vector2f(barWidth * powers[playerIndex], barHeight));
+			fill.setPosition(positions[playerIndex], barY);
+			fill.setFillColor(colors[playerIndex]);
+			window.draw(fill);
+		}
 	}
 }
 
@@ -738,7 +1122,20 @@ void Game::drawGameScene() {
 	const bool gameOver = gameState.isGameOver();
 	const bool placing = gameState.isBallInHand() && !gameOver;
 
-	if (!gameOver && !placing && balls[0].getIsActive() && !anyBallMoving()) {
+	if (gameMode == GameMode::ChaosNoTurn) {
+		if (!gameOver) {
+			for (int playerIndex = 0; playerIndex < 2; ++playerIndex) {
+				Ball* cueBall = getChaosCueBall(playerIndex + 1);
+				CueController& controller = playerIndex == 0 ? cueController : playerTwoCueController;
+				const sf::Vector2f velocity = cueBall ? cueBall->getVelocity() : sf::Vector2f();
+				if (cueBall && cueBall->getIsActive() && velocity.x * velocity.x + velocity.y * velocity.y <= 0.01f &&
+					(chaosFoulCooldowns[playerIndex] <= 0.0f || controller.isCharging())) {
+					controller.draw(window, *cueBall, balls, table, Restitution);
+				}
+			}
+		}
+	}
+	else if (!gameOver && !placing && balls[0].getIsActive() && !anyBallMoving()) {
 		cueController.draw(window, balls[0], balls, table, Restitution);
 	}
 
@@ -757,6 +1154,11 @@ void Game::drawGameScene() {
 }
 
 void Game::drawPowerBar() {
+	if (gameMode == GameMode::ChaosNoTurn) {
+		drawChaosPowerBars();
+		return;
+	}
+
 	const float power = cueController.getPower();
 	const float barX = 640.0f - PowerBarWidth / 2.0f;
 	const float barY = 664.0f;
@@ -812,16 +1214,19 @@ void Game::drawInstructions() {
 	window.draw(helpTitle);
 
 	const char* instructions[] = {
-		"Bidik dengan mouse, atau tekan A/D atau panah kiri/kanan (Shift = lebih halus)",
+		"Mode klasik: bidik dengan mouse atau A/D dan panah kiri/kanan",
 		"Tahan Spasi atau klik kiri untuk mengisi kekuatan, lalu lepas untuk memukul",
 		"Kelompok Solid atau Stripe ditentukan oleh kelompok bola pertama yang masuk",
-		"Foul: cue masuk pocket, tidak menyentuh bola, atau kontak pertama bukan kelompok sendiri",
-		"Setelah foul, pemain berikutnya menempatkan cue ball dengan klik kiri",
-		"Masukkan semua bola kelompok sebelum bola 8; bola 8 terlalu awal berarti kalah"
+		"Foul klasik: cue masuk pocket, tidak menyentuh bola, atau salah kontak pertama",
+		"Setelah foul klasik, pemain berikutnya menempatkan cue ball dengan klik kiri",
+		"Masukkan semua bola kelompok sebelum bola 8; bola 8 terlalu awal berarti kalah",
+		"Chaos: P1 A/D, tahan-lepas Space, LShift presisi, LCtrl lebih cepat",
+		"Chaos: P2 panah, tahan-lepas Enter, RShift presisi, RCtrl lebih cepat",
+		"Kedua pemain bebas memilih penembak berikutnya; pelaku foul menunggu 5 detik"
 	};
-	for (int i = 0; i < 6; ++i) {
-		sf::Text line = makeText(font, instructions[i], 22, sf::Color(48, 65, 55));
-		placeText(line, 640.0f, 200.0f + 55.0f * i, Align::Center);
+	for (int i = 0; i < 9; ++i) {
+		sf::Text line = makeText(font, instructions[i], i < 6 ? 20 : 19, sf::Color(48, 65, 55));
+		placeText(line, 640.0f, 175.0f + 41.0f * i, Align::Center);
 		window.draw(line);
 	}
 
