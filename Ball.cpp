@@ -1,7 +1,8 @@
 #include "Ball.hpp"
 
 Ball::Ball(sf::Vector2f startPos, float r, BallType t, int owner) : startPosition(startPos), position(startPos), radius(r), type(t), isActive(true), respawnTimer(0.0f), ownerId(owner), lastHitBy(owner) {
-    shape.setRadius(radius);
+	shape.setPointCount(64); //Memperkecil jumlah segmen untuk membuat lingkaran lebih halus
+	shape.setRadius(radius);
     shape.setOrigin(radius, radius);
     shape.setPosition(position);
 }

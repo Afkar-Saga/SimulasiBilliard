@@ -2,6 +2,7 @@
 #include <cmath>
 
 Pocket::Pocket(sf::Vector2f pos, float r) : position(pos), radius(r) {
+    shape.setPointCount(64);
     shape.setRadius(radius);
     shape.setOrigin(radius, radius);
     shape.setPosition(position);
